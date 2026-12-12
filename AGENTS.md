@@ -1,5 +1,14 @@
 # Repository instructions
 
+## Project handoff
+
+Read [agent.md](agent.md) when starting a new session or switching agents/accounts.
+It is the project ledger: a current status snapshot (progress, stack, decisions,
+verification, hosted uncertainties, remaining work) plus an append-only session log.
+After a session that changes code, docs, config or evidence, update the snapshot and
+add a log entry. Treat it as context, not permission to start another milestone or
+change hosted resources. Keep this file's rules and the latest direct user brief authoritative.
+
 ## Current phase and authority
 
 2026-11-07 transaction-management brief additionally authorizes local account,
