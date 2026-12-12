@@ -268,8 +268,8 @@ absolute path `index.mjs`, `CHROME_PATH` = executable Chrome. Native concurrency
 | Unit | 12 Des | 37 pass |
 | Database (PGlite) | 12 Des | 18 pass; 1 skip (native multi-connection, butuh `TEST_DATABASE_URL`) |
 | Build | 12 Des | Pass |
-| Financial E2E | 10 Nov | Pass; dua identitas fixture, CRUD, retry/conflict, isolation, draft/portal privacy |
-| Branding E2E | 10 Nov | Pass di Chrome; 1440/1024/768/390/320px |
+| Financial E2E | 12 Des | Pass; dua identitas fixture, CRUD, retry/conflict, isolation, draft/portal privacy |
+| Branding E2E | 12 Des | Pass di Chrome; 1440/1024/768/390/320px |
 | HTTP integration | 10 Nov | Pass; redirect, no-store, callback, signed-out action ditolak |
 | Local credential scan | 10 Nov | Pass; heuristik, bukan sertifikasi absolut |
 
@@ -321,6 +321,25 @@ Format:
 - Keputusan pemilik: (bila ada)
 - Sisa/blocker: (bila ada)
 ```
+
+### 2026-12-12 · Codex · Commit audit UI/UX
+- Diubah: commit perubahan UI transaksi, sign-in, mobile, tes E2E, dan ledger; lihat riwayat Git.
+- Bukti: diff diperiksa; tes tidak dijalankan ulang (hasil audit lokal tercatat di atas).
+- Keputusan pemilik: commit perubahan terbaru diminta.
+
+### 2026-12-12 · Claude Code · Audit UI/UX ringan
+- Diubah (belum di-commit): sign-in satu aksi utama (Google jadi outline, pemisah "or",
+  "New here? Create an account", alert gagal di atas form, footer tidak lagi "Sample data only");
+  baris transaksi voided diredam + nominal dicoret; income/refund berwarna; tanggal tabel
+  `Nov 10` (`<time>`), label jenis kapital; "N entries" tanpa "on this page"; placeholder
+  `Rp 0` di amount; topbar mobile satu baris (email ellipsis + title, teks logo sr-only <480px);
+  kartu workspace tidak melebar penuh; donut mobile 200px; FinancialNotice tanpa jargon.
+  File: sign-in page, workspace page, views, live-shell, transactions/forms, globals.css.
+  Input bulan membungkus penuh di <360px. Tes E2E baris 219 kini memeriksa
+  `time[datetime]` (tanggal tersimpan), bukan teks ISO.
+- Bukti (lokal): lint pass; typecheck pass; unit 37/37; build pass; financial E2E pass
+  dan branding E2E pass (Chrome 158, `playwright-core` sementara di scratchpad, bukan
+  dependency proyek); screenshot 1440/320 diperiksa.
 
 ### 2026-12-12 · Claude Code · agent.md jadi ledger
 - Diubah: `agent.md` dirapikan menjadi status + log sesi; pointer di `AGENTS.md`

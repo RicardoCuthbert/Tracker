@@ -26,7 +26,7 @@ export function LiveShell({ workspace, email, children }: { workspace: Workspace
     </aside>
     <div className="app-main">
       <header className="topbar"><div className="topbar-left"><Icon size={16} aria-hidden="true" /><span className="small">{workspace.kind === 'personal' ? 'Your personal space' : 'Your shared space'}</span></div>{brand}
-        <div className="live-topbar-identity"><span className="small live-email">{email}</span><SignOutButton /></div></header>
+        <div className="live-topbar-identity"><span className="small live-email" title={email}>{email}</span><SignOutButton /></div></header>
       <main id="main-content" className="content" tabIndex={-1}><div className="mobile-workspace">{switcher}</div>{children}
         <footer className="page-footer"><Icon size={16} aria-hidden="true" />{workspace.kind === 'personal' ? 'Private to you' : 'Visible to workspace members'} · IDR · Asia/Jakarta</footer>
       </main>

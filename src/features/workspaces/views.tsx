@@ -4,7 +4,7 @@ import type { FinancialFailure } from '@/lib/supabase/errors';
 
 export function FinancialNotice({ error, retry }: { error: FinancialFailure; retry: string }) {
   return <section className="panel grid gap-4" role="alert"><h2>{error.kind === 'denied' ? 'Financial access unavailable' : 'Workspace service unavailable'}</h2>
-    <p>{error.message}</p><p>No sample data is substituted for a failed database read.</p>
+    <p>{error.message}</p><p>Nothing was changed. Your entries are kept as they were.</p>
     <a className="text-link" href={retry}>Try again</a></section>;
 }
 

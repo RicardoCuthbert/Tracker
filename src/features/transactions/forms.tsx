@@ -88,7 +88,7 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
       update(key, raw);
     }} required={required} autoFocus={key === 'amount'} className={key === 'amount' || key === 'opening_balance' ? 'form-amount' : undefined}
       max={type === 'date' ? today : undefined} maxLength={key === 'description' || key === 'reason' ? 2000 : key === 'name' ? 100 : undefined}
-      inputMode={key === 'amount' ? 'numeric' : key === 'opening_balance' ? 'text' : undefined}
+      inputMode={key === 'amount' ? 'numeric' : key === 'opening_balance' ? 'text' : undefined} placeholder={key === 'amount' ? 'Rp 0' : undefined}
       aria-invalid={!!state.errors?.[key]} aria-describedby={state.errors?.[key] ? `${prefix}-${key}-error` : undefined} />
     {state.errors?.[key] && <p id={`${prefix}-${key}-error`} className="small text-destructive">{state.errors[key]}</p>}
   </div>;

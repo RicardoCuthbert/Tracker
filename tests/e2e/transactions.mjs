@@ -216,7 +216,7 @@ try {
   await expense.getByRole('button', { name: 'Edit transaction', exact: true }).click();
   await page.getByLabel('Amount · IDR', { exact: false }).fill('250.000');
   await page.getByLabel('Transaction date · Jakarta', { exact: true }).fill(`${month}-01`); await save();
-  assert.match(await expense.innerText(), new RegExp(`${month}-01`));
+  assert.ok(await expense.locator(`time[datetime="${month}-01"]`).count() > 0);
   await expense.getByRole('button', { name: 'Delete / void transaction', exact: true }).click();
   await page.getByLabel('Reason for deletion / void').fill('Fixture duplicate');
   await page.getByRole('button', { name: 'Confirm void', exact: true }).click();

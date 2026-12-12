@@ -326,3 +326,22 @@ h3 { font-size: 16px; font-weight: 600; }
   .brand-icon { flex-basis: 32px; width: 32px; height: 32px; border-radius: 6px; }
   .empty-illustration { width: 128px; height: 96px; }
 }
+
+/* 2026-12-12 UX audit: voided rows, type labels, sign-in hierarchy, compact mobile identity. */
+.entry-type::first-letter { text-transform: uppercase; }
+.live-transaction-table tr.is-voided { background: #f8fafc; }
+.is-voided .live-entry-title, .is-voided .live-entry-amount > span { color: var(--muted-foreground); }
+.is-voided .live-entry-amount > span { text-decoration: line-through; text-decoration-thickness: 1px; }
+.is-voided .entry-icon { opacity: 0.6; }
+.auth-divider { display: flex; align-items: center; gap: 12px; margin: 0 0 24px; }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.live-workspace-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+@media (max-width:767px) {
+  .live-app .topbar { align-items: center; }
+  .live-topbar-identity { flex: 1; max-width: none; flex-wrap: nowrap; }
+  .live-topbar-identity .live-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+  .live-topbar-identity [data-variant] { padding: 8px 12px; font-size: 14px; }
+  .donut-chart { height: 200px; }
+}
+@media (max-width:479px) { .live-app .topbar .brand > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+@media (max-width:359px) { .ledger-period { flex-wrap: wrap; } .ledger-period input { flex-basis: 100%; } .ledger-period button { flex: 1; } }
