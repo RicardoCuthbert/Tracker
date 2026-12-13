@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { CalendarDays, Plus, Trash2, type LucideIcon } from 'lucide-react';
+import { CalendarDays, Plus, Split, Trash2, X, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,10 +13,11 @@ import { dayLabel, formatIDR, parseAmount, previousDate } from '@/lib/prototype'
 import { saveFinancial } from './actions';
 import type { SaveState } from './write';
 import { amountCaret, editAmountInput, formatAmountInput, normalizeAmountInput } from './amount-input';
+import { maxSplitParts } from './validation';
 import { accountIcon, accountKindIcons, categoryIcon } from './icons';
 
 type Props = { workspace: string; workspaceName?: string; actor: string; today: string; accounts: Account[]; categories: Category[]; colors?: Record<string, string> };
-type Operation = 'account' | 'category' | 'transaction' | 'void';
+type Operation = 'account' | 'category' | 'transaction' | 'void' | 'visibility';
 type CategoryCreation = { categoryKind?: 'income' | 'expense'; onCategoryCreated?: (id: string) => void; disabled?: boolean };
 type Option = { id: string; name: string; disabled?: boolean; icon?: LucideIcon; color?: string };
 
@@ -27,6 +28,7 @@ function titleFor(operation: Operation, categoryKind?: string, transaction?: Tra
   if (operation === 'account') return 'Add account';
   if (operation === 'category') return categoryKind ? `New ${categoryKind} category` : 'Add category';
   if (operation === 'void') return 'Remove this transaction?';
+  if (operation === 'visibility') return 'Partner visibility';
   return transaction ? 'Edit transaction' : 'Add transaction';
 }
 
@@ -34,6 +36,7 @@ function titleFor(operation: Operation, categoryKind?: string, transaction?: Tra
 function announce(operation: Operation, data: FormData, editing: boolean, again: () => void) {
   const amount = parseAmount(normalizeAmountInput(String(data.get('amount') ?? '')));
   const title = operation === 'void' ? 'Transaction removed' : operation === 'account' ? 'Account added' : operation === 'category' ? 'Category added'
+    : operation === 'visibility' ? (data.get('visible_to_partner') === 'true' ? 'Your partner can see this account' : 'This account is private again')
     : editing ? 'Transaction updated' : `${capital(String(data.get('kind') || 'expense'))} saved`;
   toast.success(title, {
     description: operation === 'transaction' && amount ? formatIDR(amount) : operation === 'void' ? 'It stays in your history.' : undefined,
@@ -42,7 +45,7 @@ function announce(operation: Operation, data: FormData, editing: boolean, again:
 }
 
 export function FinancialDialog(props: Props & CategoryCreation & {
-  operation: Operation; transaction?: Transaction; label?: string; className?: string; children?: ReactNode;
+  operation: Operation; transaction?: Transaction; account?: Account; label?: string; className?: string; children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -53,7 +56,7 @@ export function FinancialDialog(props: Props & CategoryCreation & {
   const primary = props.operation === 'transaction' && !props.transaction;
   return <Dialog open={open} onOpenChange={value => { if (locked) return; if (value) { toast.dismiss(); setOpen(true); } else close(); }}>
     <DialogTrigger asChild>{props.children
-      ? <button type="button" className="ledger-row" aria-label={props.label}>{props.children}</button>
+      ? <button type="button" className={props.className ?? 'ledger-row'} aria-label={props.label}>{props.children}</button>
       : <Button type="button" disabled={props.disabled} className={props.className} variant={primary ? 'default' : 'outline'}>
         {props.operation !== 'void' && <Plus size={16} aria-hidden="true" />}{props.label ?? title}</Button>}
     </DialogTrigger>
@@ -62,15 +65,19 @@ export function FinancialDialog(props: Props & CategoryCreation & {
   </Dialog>;
 }
 
-function FinancialEditor({ workspace, workspaceName, actor, today, accounts, categories, colors, operation, transaction: initialTransaction, title, setLocked, close, reopen, onRemove, categoryKind, onCategoryCreated }: Props & CategoryCreation & {
-  operation: Operation; transaction?: Transaction; title: string; setLocked: (value: boolean) => void; close: () => void; reopen: () => void; onRemove?: () => void;
+function FinancialEditor({ workspace, workspaceName, actor, today, accounts, categories, colors, operation, transaction: initialTransaction, account, title, setLocked, close, reopen, onRemove, categoryKind, onCategoryCreated }: Props & CategoryCreation & {
+  operation: Operation; transaction?: Transaction; account?: Account; title: string; setLocked: (value: boolean) => void; close: () => void; reopen: () => void; onRemove?: () => void;
 }) {
   const prefix = useId();
   // Keep the draft's original revision even if another save refreshes this page.
   const [t] = useState(initialTransaction);
-  const [keys, setKeys] = useState(() => ({ op: crypto.randomUUID(), id: t?.id ?? crypto.randomUUID() }));
+  const [keys, setKeys] = useState(() => ({ op: crypto.randomUUID(), id: t?.id ?? account?.id ?? crypto.randomUUID(),
+    parts: Array.from({ length: maxSplitParts }, () => crypto.randomUUID()) }));
+  // 0 = one account; 2–5 = income split into that many parts (SV10).
+  const [splitRows, setSplitRows] = useState(0);
   const [draft, setDraft] = useState<Record<string, string>>(() => ({
-    name: '', kind: operation === 'account' ? 'cash' : operation === 'category' ? categoryKind ?? 'expense' : t?.kind ?? 'expense', opening_balance: '0', opening_date: today,
+    name: account?.name ?? '', kind: account?.kind ?? (operation === 'account' ? 'cash' : operation === 'category' ? categoryKind ?? 'expense' : t?.kind ?? 'expense'),
+    opening_balance: account?.openingBalance ?? '0', opening_date: account?.openingDate ?? today, visible: String(account?.visible ?? false),
     amount: t?.amount ?? '', economic_date: t?.economicDate ?? today, account_id: t?.accountId ?? accounts.find(a => !a.archived)?.id ?? '',
     destination_account_id: t?.destinationAccountId ?? '', category_id: t?.categoryId ?? '', description: t?.description ?? '', reason: '',
   }));
@@ -118,14 +125,14 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
     ...(key === 'kind' && operation === 'transaction' ? { category_id: '' } : {}) }));
   const error = (key: string) => state.errors?.[key] && <p id={`${prefix}-${key}-error`} className="field-error">{state.errors[key]}</p>;
   const described = (key: string, hint?: boolean) => [hint && `${prefix}-${key}-hint`, state.errors?.[key] && `${prefix}-${key}-error`].filter(Boolean).join(' ') || undefined;
-  const isAmount = (key: string) => key === 'amount' || key === 'opening_balance';
+  const isAmount = (key: string) => key === 'amount' || key === 'opening_balance' || key.startsWith('split_amount_');
   const field = (key: string, label: string, { type = 'text', hint, className }: { type?: string; hint?: string; className?: string } = {}) => <div className={`grid gap-2 ${className ?? ''}`} key={key}>
     <Label htmlFor={`${prefix}-${key}`}>{label}</Label>
-    <Input id={`${prefix}-${key}`} name={key} type={type} value={isAmount(key) ? formatAmountInput(draft[key]) : draft[key]} onChange={e => {
+    <Input id={`${prefix}-${key}`} name={key} type={type} value={isAmount(key) ? formatAmountInput(draft[key] ?? '') : draft[key] ?? ''} onChange={e => {
       const input = e.currentTarget;
       if (!isAmount(key)) { update(key, input.value); return; }
       const digits = (input.value.slice(0, input.selectionStart ?? input.value.length).match(/\d/g) ?? []).length;
-      const raw = editAmountInput(input.value, (e.nativeEvent as InputEvent).inputType, formatAmountInput(draft[key]));
+      const raw = editAmountInput(input.value, (e.nativeEvent as InputEvent).inputType, formatAmountInput(draft[key] ?? ''));
       // Restore before the next keystroke; animation frames can apply an obsolete caret.
       selection.current = { input, position: amountCaret(formatAmountInput(raw), digits) };
       update(key, raw);
@@ -166,18 +173,64 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
     {error('economic_date')}
   </div>;
   const categoryName = (id: string | null | undefined) => categories.find(c => c.id === id)?.name;
+  const visibility = () => <div className="grid gap-2" key="visible">
+    <label className="visibility-toggle"><input type="checkbox" role="switch" checked={draft.visible === 'true'}
+      onChange={e => update('visible', String(e.currentTarget.checked))} aria-describedby={`${prefix}-visible-hint`} />Tampilkan ke partner</label>
+    <p id={`${prefix}-visible-hint`} className="form-hint">Your partner then sees this account’s name, type, opening and current balance, and every transaction in it:
+      amount, date, category and notes. Money moved in from a private account shows only as a top-up. Turning this off hides the account’s whole history again. Your other accounts stay private.</p>
+    {error('visible_to_partner')}
+  </div>;
+  const active = accounts.filter(a => !a.archived);
+  const splitting = operation === 'transaction' && !t && draft.kind === 'income' && splitRows >= 2;
+  const rows = Array.from({ length: splitting ? splitRows : 0 }, (_, i) => i);
+  const startSplit = () => { setSplitRows(2); setDraft(current => ({ ...current, split_account_0: current.account_id, split_amount_0: '', split_amount_1: '',
+    split_account_1: active.find(a => a.id !== current.account_id)?.id ?? '' })); };
+  const removePart = (index: number) => {
+    setDraft(current => {
+      const next = { ...current };
+      for (let i = index; i < splitRows - 1; i++) { next[`split_account_${i}`] = current[`split_account_${i + 1}`] ?? ''; next[`split_amount_${i}`] = current[`split_amount_${i + 1}`] ?? ''; }
+      next[`split_account_${splitRows - 1}`] = ''; next[`split_amount_${splitRows - 1}`] = '';
+      return next;
+    });
+    setSplitRows(n => n - 1);
+  };
+  const exact = (value?: string) => parseAmount(normalizeAmountInput(value ?? ''));
+  const total = exact(draft.amount);
+  const partAmounts = rows.map(i => exact(draft[`split_amount_${i}`]));
+  const remainder = total && partAmounts.every(Boolean) ? partAmounts.reduce((sum, a) => sum - BigInt(a!), BigInt(total)) : null;
+  const chosen = rows.map(i => draft[`split_account_${i}`]).filter(Boolean);
+  const splitReady = remainder === 0n && chosen.length === rows.length && new Set(chosen).size === chosen.length;
+  const splitPart = (i: number) => <div className="split-row" key={`part-${i}`}>
+    <input type="hidden" name={`split_id_${i}`} value={keys.parts[i]} />
+    <div className="grid gap-2"><Label htmlFor={`${prefix}-split_account_${i}`}>Account {i + 1}</Label>
+      <Select name={`split_account_${i}`} value={draft[`split_account_${i}`] ?? ''} onValueChange={value => update(`split_account_${i}`, value)} disabled={disabled}>
+        <SelectTrigger id={`${prefix}-split_account_${i}`} className="w-full" aria-invalid={!!state.errors?.[`split_account_${i}`]}><SelectValue placeholder="Choose an account" /></SelectTrigger>
+        <SelectContent>{active.map(a => <SelectItem value={a.id} key={a.id} disabled={rows.some(j => j !== i && draft[`split_account_${j}`] === a.id)}>{a.name}</SelectItem>)}</SelectContent>
+      </Select>{error(`split_account_${i}`)}</div>
+    {field(`split_amount_${i}`, `Amount ${i + 1}`)}
+    {splitRows > 2 && <Button type="button" variant="ghost" size="icon" aria-label={`Remove account ${i + 1}`} onClick={() => removePart(i)}><X size={16} aria-hidden="true" /></Button>}
+  </div>;
   const body = state.status === 'denied' ? <div role="alert" className="grid gap-4"><p>{state.message}</p><a href="/workspaces" className="text-link">Back to your workspaces</a></div>
     : <form action={action} className="grid gap-5" noValidate>
     <input type="hidden" name="workspace" value={workspace} /><input type="hidden" name="actor" value={actor} />
-    <input type="hidden" name="operation" value={operation} /><input type="hidden" name="op" value={keys.op} />
-    <input type="hidden" name="id" value={keys.id} /><input type="hidden" name="version" value={t?.version ?? 0} />
+    <input type="hidden" name="operation" value={operation === 'visibility' ? 'account' : splitting ? 'split_income' : operation} /><input type="hidden" name="op" value={keys.op} />
+    <input type="hidden" name="id" value={keys.id} /><input type="hidden" name="version" value={t?.version ?? account?.version ?? 0} />
     {t?.paidBy && <input type="hidden" name="paid_by" value={t.paidBy} />}
     <fieldset disabled={disabled || state.status === 'conflict'} className="grid min-w-0 gap-5">
       {operation === 'account' && <>{field('name', 'Account name')}
         {chips('kind', 'Type', ['cash', 'bank', 'e-wallet', 'savings'].map(id => ({ id, name: id === 'e-wallet' ? 'E-wallet' : capital(id), icon: accountKindIcons[id] })))}
         <div className="live-form-grid">{field('opening_date', 'Opening date', { type: 'date' })}
           {field('opening_balance', 'Opening balance', { hint: 'Can be zero or negative. Not counted as income.' })}</div>
-        <p className="form-hint">The opening date and balance can’t be changed once the account is used.</p></>}
+        <p className="form-hint">The opening date and balance can’t be changed once the account is used.</p>
+        {draft.visible === 'true' && <input type="hidden" name="visible_to_partner" value="true" />}{visibility()}</>}
+      {operation === 'visibility' && account && <>
+        {(['name', 'kind', 'opening_date', 'opening_balance'] as const).map(key => <input key={key} type="hidden" name={key} value={draft[key]} />)}
+        <input type="hidden" name="visible_to_partner" value={draft.visible} />
+        {(() => { const Icon = accountIcon(account.name);
+          return <div className="void-summary"><span className="entry-icon"><Icon size={18} aria-hidden="true" /></span>
+            <span className="entry-main"><span className="entry-title">{account.name}</span><span className="entry-meta">{account.visible ? 'Shown to your partner' : 'Private to you'}</span></span>
+            <span className="entry-amount">{formatIDR(account.balance)}</span></div>; })()}
+        {visibility()}</>}
       {operation === 'category' && <>{field('name', 'Category name')}
         {chips('kind', 'Type', [{ id: 'expense', name: 'Expense' }, { id: 'income', name: 'Income' }])}</>}
       {operation === 'transaction' && <>
@@ -193,7 +246,15 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
             : draft.kind === 'expense' ? <p className="form-hint">Skip it and the expense goes to Uncategorized.</p> : null,
           <FinancialDialog workspace={workspace} workspaceName={workspaceName} actor={actor} today={today} accounts={accounts} categories={categories} operation="category" categoryKind={draft.kind === 'income' ? 'income' : 'expense'}
             className="chip-add" disabled={disabled || state.status === 'conflict'} onCategoryCreated={id => update('category_id', id)} />)}
-            {accountChoice('account_id', 'Account')}</>}
+            {splitting ? <fieldset className="chip-field" aria-describedby={described('split')}><legend>Split across accounts</legend>
+              {rows.map(splitPart)}
+              <p role="status" className="form-hint split-remainder">{remainder === null ? 'Enter the total and every part.' : remainder === 0n ? 'The parts match the total.'
+                : remainder > 0n ? `${formatIDR(remainder.toString())} left to assign` : `${formatIDR((-remainder).toString())} over the total`}</p>
+              {error('split')}
+              <div className="flex flex-wrap gap-2">{splitRows < maxSplitParts && splitRows < active.length && <Button type="button" variant="outline" onClick={() => setSplitRows(n => n + 1)}><Plus size={16} aria-hidden="true" />Add account</Button>}
+                <Button type="button" variant="ghost" onClick={() => setSplitRows(0)}>Use one account</Button></div>
+            </fieldset> : <>{accountChoice('account_id', 'Account')}
+              {draft.kind === 'income' && !t && active.length >= 2 && <Button type="button" variant="outline" className="justify-self-start" onClick={startSplit}><Split size={16} aria-hidden="true" />Pecah ke beberapa akun</Button>}</>}</>}
         {date()}
         {field('description', 'Notes (optional)')}
       </>}
@@ -208,7 +269,7 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
     </fieldset>
     <p role={state.status === 'idle' ? 'status' : 'alert'} aria-live="polite" className="form-status">{state.message}</p>
     <div className="live-form-actions">{state.status === 'conflict' ? <a className="text-link" href={window.location.href}>Reload and compare</a>
-      : <Button disabled={pending} type="submit" variant={operation === 'void' ? 'destructive' : 'default'}>{pending ? 'Saving…' : state.status === 'uncertain' ? 'Try saving again' : operation === 'void' ? 'Remove transaction' : 'Save'}</Button>}
+      : <Button disabled={pending || (splitting && !splitReady)} type="submit" variant={operation === 'void' ? 'destructive' : 'default'}>{pending ? 'Saving…' : state.status === 'uncertain' ? 'Try saving again' : operation === 'void' ? 'Remove transaction' : 'Save'}</Button>}
       {!disabled && <Button type="button" variant="outline" onClick={close}>Cancel</Button>}
       {onRemove && !disabled && state.status !== 'conflict' && <Button type="button" variant="ghost" className="remove-link" onClick={onRemove}><Trash2 size={16} aria-hidden="true" />Remove this transaction</Button>}</div>
   </form>;
@@ -216,7 +277,7 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
   return <DialogContent showCloseButton={!disabled} className="transaction-dialog live-financial-dialog max-md:translate-x-0 max-md:translate-y-0">
     <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>
       {operation === 'void' ? 'It stops counting toward balances and reports, and stays in your history. A transfer is undone on both accounts. Remove any refunds for it first.'
-        : operation === 'account' ? `Add a place where money lives in ${where}.` : operation === 'category' ? `Group spending or income in ${where}.` : `Recorded in ${where}.`}
+        : operation === 'account' ? `Add a place where money lives in ${where}.` : operation === 'visibility' ? 'Choose whether your partner can see this account in your shared workspace.' : operation === 'category' ? `Group spending or income in ${where}.` : `Recorded in ${where}.`}
     </DialogDescription></DialogHeader>{body}
   </DialogContent>;
 }

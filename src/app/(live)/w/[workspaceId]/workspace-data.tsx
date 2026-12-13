@@ -23,10 +23,21 @@ export async function loadWorkspace({ params, searchParams }: WorkspaceParams, {
   const range = Array.isArray(month) ? null : monthRange(month);
   if (!range) return failure(<section className="panel"><h2>That month couldn’t be opened</h2><a className="text-link" href={`/w/${w}`}>Go to this month</a></section>);
   const reader = financeReader(session.client);
-  const snapshot = await reader.overview(w, range.start);
-  if (!snapshot.ok) return failure(<><LiveHeading email={session.user.email} /><FinancialNotice error={snapshot.error} retry={`/w/${w}?month=${range.month}`} /></>);
-  let transactions = snapshot.data.transactions;
+  const retry = `/w/${w}?month=${range.month}`;
+  // The kind picks the read: a shared workspace is only ever read through the monitor RPC, never its legacy ledger (SV11).
+  const list = await reader.listWorkspaces();
+  if (!list.ok) return failure(<><LiveHeading email={session.user.email} /><FinancialNotice error={list.error} retry={retry} /></>);
+  const info = list.data.find(x => x.id === w);
+  if (!info) return failure(<><LiveHeading email={session.user.email} /><FinancialNotice error={financialError({ code: '42501' })} retry="/workspaces" /></>);
   const today = jakartaDate(new Date());
+  if (info.kind === 'shared') {
+    const shared = await reader.sharedView(w, range.start);
+    if (!shared.ok) return failure(<><LiveHeading email={session.user.email} /><FinancialNotice error={shared.error} retry={retry} /></>);
+    return { shared: { session, w, range, today, workspace: info, view: shared.data } } as const;
+  }
+  const snapshot = await reader.overview(w, range.start);
+  if (!snapshot.ok) return failure(<><LiveHeading email={session.user.email} /><FinancialNotice error={snapshot.error} retry={retry} /></>);
+  let transactions = snapshot.data.transactions;
   if (paging && (afterDate !== undefined || afterId !== undefined)) {
     if (typeof afterDate !== 'string' || typeof afterId !== 'string' || !validWorkspaceId(afterId) ||
       !validFinancialDate(afterDate, today) || afterDate < range.start || afterDate >= range.until)

@@ -4,9 +4,9 @@ import type { Database } from '../../lib/supabase/database.types.ts';
 import { normalizeAmountInput } from './amount-input.ts';
 
 type Functions = Database['public']['Functions'];
-export type FinancialCommand = {
-  [K in 'save_transaction' | 'save_financial_record' | 'void_transaction']: { name: K; args: Functions[K]['Args'] }
-}['save_transaction' | 'save_financial_record' | 'void_transaction'];
+type Write = 'save_transaction' | 'save_financial_record' | 'void_transaction' | 'save_split_income';
+export type FinancialCommand = { [K in Write]: { name: K; args: Functions[K]['Args'] } }[Write];
+export const maxSplitParts = 5;
 export type InputResult = { ok: true; actor: string; workspace: string; command: FinancialCommand }
   | { ok: false; message: string; errors: Record<string, string> };
 
@@ -36,14 +36,33 @@ export function validateFinancialForm(form: FormData, today: string): InputResul
     if (amount === null) errors.opening_balance = 'Enter whole rupiah between −Rp1 trillion and Rp1 trillion. Zero is fine.';
     const kind = get('kind');
     if (!['cash', 'bank', 'e-wallet', 'savings'].includes(kind)) errors.kind = 'Choose an account type.';
-    if (expected_version !== 0) errors.version = 'Only new accounts are supported here.';
+    // SV1: explicit on/off only; omitted keeps the stored value. Existing accounts change only through their version.
+    const visible = get('visible_to_partner');
+    if (visible && visible !== 'true' && visible !== 'false') errors.visible_to_partner = 'Choose whether your partner can see this account.';
     command = { name: 'save_financial_record', args: { w, op, entity: 'account', expected_version,
-      p: { id, name: name(), kind, opening_date: date('opening_date'), opening_balance: negative && amount !== '0' ? `-${amount}` : amount } } };
+      p: { id, name: name(), kind, opening_date: date('opening_date'), opening_balance: negative && amount !== '0' ? `-${amount}` : amount,
+        ...(visible ? { visible_to_partner: visible === 'true' } : {}) } } };
   } else if (operation === 'category') {
     const kind = get('kind');
     if (!['income', 'expense'].includes(kind)) errors.kind = 'Choose income or expense.';
     if (expected_version !== 0) errors.version = 'Only new categories are supported here.';
     command = { name: 'save_financial_record', args: { w, op, entity: 'category', expected_version, p: { id, name: name(), kind } } };
+  } else if (operation === 'split_income') {
+    // SV10: 2–5 parts in different accounts that add up exactly to the typed total.
+    const total = parseAmount(normalizeAmountInput(get('amount')));
+    if (!total) errors.amount = 'Enter an amount above Rp0 in whole rupiah, like Rp2.600.000.';
+    const parts = Array.from({ length: maxSplitParts }, (_, i) => i).filter(i => get(`split_account_${i}`) || get(`split_amount_${i}`)).map(i => {
+      const amount = parseAmount(normalizeAmountInput(get(`split_amount_${i}`)));
+      if (!amount) errors[`split_amount_${i}`] = 'Enter an amount above Rp0.';
+      return { id: uuid(`split_id_${i}`), account_id: uuid(`split_account_${i}`), amount: amount ?? '' };
+    });
+    if (parts.length < 2) errors.split = 'Split into at least 2 accounts.';
+    else if (new Set(parts.map(p => p.account_id)).size !== parts.length) errors.split = 'Choose a different account for each part.';
+    else if (total && parts.every(p => p.amount) && parts.reduce((sum, p) => sum + BigInt(p.amount), 0n) !== BigInt(total))
+      errors.split = 'The parts must add up to the total.';
+    const description = get('description');
+    if (description.length > 2000) errors.description = 'Notes must be at most 2000 characters.';
+    command = { name: 'save_split_income', args: { w, op, p: { economic_date: date('economic_date'), category_id: uuid('category_id'), description, total: total ?? '', parts } } };
   } else if (operation === 'void') {
     const reason = get('reason').trim();
     if (!reason || reason.length > 2000) errors.reason = 'Enter a reason of 1–2000 characters.';

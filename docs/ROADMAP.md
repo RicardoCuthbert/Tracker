@@ -116,6 +116,8 @@ remain unverified; milestone boxes remain unchecked.
 - [ ] 1. Test two independent browser identities, explicit invitation acceptance and full shared workflows using existing domain operations.
 - [ ] 2. Complete member display/payer attribution, shared account/budget/goals flows and approved departure controls; avoid duplicate financial implementations.
 
+2026-12-13 note: the owners accepted [SHARED_VISIBILITY](SHARED_VISIBILITY.md), which replaces shared entry with a read-only monitor of visible personal accounts (migration 005, local tests only). The items and acceptance below must be re-read against SV1–SV12 before this gate is judged; boxes stay unchecked until two-identity browser and hosted evidence exist.
+
 **Acceptance:** Cuthbert and Valen each retain private data inaccessible to the other, while both can enter/correct the same shared expense and see identical totals. Author may differ from payer. Expense is counted once; no implicit split/debt or personal mirror. Shared edits conflict safely. No private account choices, IDs, descriptions or balance leaks in shared APIs. Revocation prevents subsequent reads/writes and stale responses cannot restore revoked content. O01 unsupported flows absent and clearly explained; if funding/reimbursement was added, dedicated conservation, disclosure and duplicate-counting tests are mandatory before passing this gate.
 
 ## M10 — Pilot, security, recovery, and release readiness

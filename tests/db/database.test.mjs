@@ -67,7 +67,11 @@ test('database schema and real authenticated-role security', async (t) => {
   const salary = await record(wa, 'category', { name: 'Salary', kind: 'income' });
   const goal = await record(wa, 'goal', { name: 'Emergency', target_amount: '500000', deadline: null });
   const shared = await rpc('create_shared_workspace');
-  const scash = await record(shared, 'account', account('Shared', '500000'));
+  // Migration 005 made shared read-only (SV2); pre-005 shared rows remain as legacy data (SV11).
+  await admin();
+  const [scash] = await q(`insert into ledger.accounts(workspace_id,name,kind,opening_date,opening_balance)
+    values($1,'Shared','cash',$2,500000) returning id`, [shared, date]);
+  await as(alice);
   const invite = await rpc('invite_member', [shared, bob]);
   await as(bob);
   const wb = await rpc('ensure_personal_workspace');
@@ -239,15 +243,22 @@ test('database schema and real authenticated-role security', async (t) => {
   });
 
   let sharedOp; let sharedPayload;
-  await t.test('shared expense counted once; creator differs from payer; private account forbidden', async () => {
+  await t.test('shared workspace is read-only; legacy shared history stays readable and is never deleted', async () => {
     await as(bob);
     sharedOp = randomUUID(); sharedPayload = { amount: '10000', account_id: scash.id, paid_by: alice, economic_date: date };
-    const entry = await transaction(shared, sharedPayload, 0, sharedOp);
-    assert.equal(entry.created_by, bob); assert.equal(entry.paid_by, alice);
-    assert.equal((await rpc('monthly_report', [shared, '2026-01-01'])).net_spending, '10000');
-    await denied(() => transaction(shared, { ...sharedPayload, account_id: bcash.id }), '23514');
-    await as(alice);
-    assert.equal((await rpc('monthly_report', [shared, '2026-01-01'])).net_spending, '10000');
+    await denied(() => transaction(shared, sharedPayload, 0, sharedOp));
+    await denied(() => transaction(shared, { ...sharedPayload, account_id: bcash.id }));
+    await admin();
+    const legacy = randomUUID();
+    const [uncategorized] = await q('select id from ledger.categories where workspace_id=$1 and is_system', [shared]);
+    await db.exec(`begin;
+      insert into ledger.transactions(id,workspace_id,kind,amount,economic_date,category_id,paid_by,created_by)
+      values ('${legacy}','${shared}','expense',10000,'${date}','${uncategorized.id}','${alice}','${bob}');
+      insert into ledger.account_postings values ('${shared}','${legacy}','${scash.id}',-10000); commit;`);
+    for (const who of [alice, bob]) {
+      await as(who);
+      assert.equal((await rpc('monthly_report', [shared, '2026-01-01'])).net_spending, '10000');
+    }
   });
 
   await t.test('revocation reauthorizes retries, reads and audit; preserves history and private workspace', async () => {

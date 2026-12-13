@@ -91,3 +91,20 @@ test('denials, missing RPCs and wrong-workspace responses never become empty or 
   const result = await reader({ workspace: { id: w, kind: 'personal', name: 'Fixture' }, accounts: [{ id: w, workspace_id: 'other', name: 'No', balance: '1', reserved: '0', shortfall: '0' }] }).api.workspace(w);
   assert.equal(result.ok, false);
 });
+
+test('shared monitor decodes exact strings and fails closed on mismatched categories, numbers or missing self', async () => {
+  const totals = { closing_balance: '800000', income: '0', top_up: '0', move_out: '0', corrections: '0', gross_expenses: '200000', refunds: '0', net_spending: '200000' };
+  const member = { is_self: true, totals, categories: [{ name: 'makan', amount: '200000' }],
+    accounts: [{ name: 'Harian V', kind: 'cash', opening_date: '2026-12-01', opening_balance: '1000000', closing_balance: '800000' }],
+    transactions: [{ economic_date: '2026-12-03', type: 'expense', amount: '200000', category: 'makan', description: '', voided: false, account: 'Harian V', to_account: null }] };
+  const view = { month: '2026-12-01', as_of: '2026-12-13', members: [member], combined: { ...totals, categories: member.categories } };
+  const { api, calls } = reader(view);
+  const result = await api.sharedView(w, '2026-12-01');
+  assert.ok(result.ok);
+  assert.equal(result.data.combined.closingBalance, '800000');
+  assert.deepEqual(calls[0], { name: '/rest/v1/rpc/read_shared_view', args: { w, month_start: '2026-12-01' } });
+  for (const invalid of [{ ...view, combined: { ...view.combined, categories: [] } }, { ...view, combined: { ...view.combined, income: 0 } },
+    { ...view, members: [{ ...member, is_self: false }] }, { ...view, members: [{ ...member, transactions: [{ ...member.transactions[0], type: 'transfer' }] }] }]) {
+    assert.equal((await reader(invalid).api.sharedView(w, '2026-12-01')).ok, false);
+  }
+});

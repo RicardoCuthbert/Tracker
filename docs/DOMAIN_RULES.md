@@ -69,7 +69,7 @@ R18. Expense is the default only for new ordinary transaction entry. Type change
 
 R19. For selected workspace W and month M, use active transactions dated in M: income I = sum(income amounts); gross expenses E = sum(expense amounts); refunds R = sum(refund amounts); net spending S = E - R; operating net = I - S. S may be negative. Display gross expenses/refunds alongside net spending so a refund-heavy month is understandable. Exclude transfers, openings, corrections, and reservations from I/E/R.
 
-R20. Dashboard cash is closing cash as of selected month's final date (today for current month). It includes accumulated history and opening balances, not just selected-month activity. For a future month show cash projection unavailable rather than implying unknown future entries are known; income/spending can show no recorded activity. Explicitly label the as-of date. There is no combined-personal/shared balance in MVP.
+R20. Dashboard cash is closing cash as of selected month's final date (today for current month). It includes accumulated history and opening balances, not just selected-month activity. For a future month show cash projection unavailable rather than implying unknown future entries are known; income/spending can show no recorded activity. Explicitly label the as-of date. There is no combined-personal/shared balance in MVP. 2026-12-13: superseded for the shared workspace by §10 (visible-account monitor totals); personal dashboards unchanged.
 
 R21. Reconciliation: closing cash = starting cash + I - E + R + signed corrections + opening balances introduced during period. Internal transfers net to zero across workspace. Starting cash is balance at the end of the preceding day. Reservations affect none of these terms. A workspace with no configured accounts has no configured cash, not a bank-verified zero.
 
@@ -103,11 +103,11 @@ R33. Goal deadline/name/target edits preserve allocations. Target reduction can 
 
 ## 7. Shared finance and lifecycle
 
-R34. An event belongs to exactly one workspace. One shared account expense is counted once in shared reports, regardless of author or payer. No mirrored personal expense and no automatic personal/shared roll-up. A private account cannot be referenced from a shared posting. Shared records must not include private account identifiers or private transaction notes by default.
+R34. An event belongs to exactly one workspace. One shared account expense is counted once in shared reports, regardless of author or payer. No mirrored personal expense and no automatic personal/shared roll-up. A private account cannot be referenced from a shared posting. Shared records must not include private account identifiers or private transaction notes by default. 2026-12-13: superseded by §10. Shared no longer stores events; each event lives in its owner's personal workspace and appears in the shared monitor only through a visible account.
 
-R35. `created_by` identifies who entered the event; optional `paid_by` identifies a household member who paid. Neither specifies account ownership or split percentage. No implicit 50/50 debt, settlement, or reimbursement. Shared cash account payer attribution is descriptive only. If the purchase used private money, require the future approved O01 workflow instead of treating a shared tracked account as the private bank account.
+R35. `created_by` identifies who entered the event; optional `paid_by` identifies a household member who paid. Neither specifies account ownership or split percentage. No implicit 50/50 debt, settlement, or reimbursement. Shared cash account payer attribution is descriptive only. If the purchase used private money, require the future approved O01 workflow instead of treating a shared tracked account as the private bank account. 2026-12-13: superseded by §10; shared writes are disabled, so `paid_by` is no longer entered.
 
-R36. Shared membership reveals all shared history, budgets, accounts, goals, and shared audit evidence; no per-field secrets inside a shared workspace. Invitations disclose that consequence. Explicit expense sharing is future work with preview of every disclosed field; never implement it by moving/copying a private transaction blindly.
+R36. Shared membership reveals all shared history, budgets, accounts, goals, and shared audit evidence; no per-field secrets inside a shared workspace. Invitations disclose that consequence. Explicit expense sharing is future work with preview of every disclosed field; never implement it by moving/copying a private transaction blindly. 2026-12-13: superseded by §10; disclosure is per account (SV4), previewed in the account form, and nothing is copied.
 
 R37. Proposed membership removal: revoke future shared access, retain shared records and authorship, never delete the departing person's personal workspace. Invitation acceptance cannot create a third membership. Ownership transfer, departure consent, retained shared-history access, and account deletion require O03/O05 disposition before implementation. User deletion must not cascade-delete another person's shared financial records.
 
@@ -148,3 +148,21 @@ Proposed modules: `src/lib/domain/money.ts`, `dates.ts`, `reports.ts`; feature o
 Minimum shared deterministic fixture: opening cash Rp1,000,000; income Rp2,000,000; groceries Rp300,000; internal transfer Rp200,000 cash-to-savings; groceries refund Rp50,000; positive correction Rp10,000; goal reserve Rp100,000 from savings. Expected workspace cash Rp2,760,000; income Rp2,000,000; gross expenses Rp300,000; refunds Rp50,000; net spending Rp250,000; operating net Rp1,750,000; reservations Rp100,000; unreserved cash Rp2,660,000. Cash account Rp2,560,000; savings Rp200,000. Transfer and reservation do not change income/spending.
 
 Further mandatory cases: month/year and Jakarta midnight boundaries; same-workspace alternate-ID attacks; unauthorized aggregates/audit; integer limits and huge aggregate serialization; previous-month expense/current-month refund; simultaneous over-refund; zero/unset budgets; stale edits; duplicate retry after timeout; changed-payload retry; transfer rollback; reservations racing an expense; underfunding after transfer; archived history; void/refund dependencies; membership revoked during request; cached content after identity/workspace changes. These are future tests, not executed checks.
+
+## 10. Shared monitor — visible accounts (2026-12-13)
+
+Accepted by both owners; full rules SV1–SV12 in [SHARED_VISIBILITY.md](SHARED_VISIBILITY.md). Supersedes R20/R34–R36 for the shared workspace only. Implemented in migration 005 (`read_shared_view`, `save_split_income`, `visible_to_partner`); tests in `tests/db/shared-visibility.test.mjs`.
+
+R40. Every event lives in its owner's personal workspace. A personal account has owner-controlled `visible_to_partner` (default false; true only in personal workspaces, enforced by trigger). The shared workspace is read-only: every financial write RPC rejects it with `42501`; invitations still work. Legacy shared rows stay, unread and unwritten.
+
+R41. For month M and an active member's visible accounts V, using non-void events with at least one posting in V and economic dates in M (Asia/Jakarta):
+- closing balance = Σ opening balances of V (if opened by the as-of date) + Σ postings in V through the end of M (today for the current month; unavailable for a future month);
+- income = income amounts; top-up = transfers private→visible; move out = transfers visible→private (own line, not spending); transfers between two visible accounts are internal and change no total;
+- gross expenses, refunds (category of the original expense) and net spending = gross − refunds, as R19/R23, limited to events in V;
+- corrections show as their own line, not income or spending;
+- categories group by trimmed, case-insensitive name across members; per member they stay separate.
+Combined = Σ members; each event has one owner, so nothing is counted twice. Label: "Hanya akun yang ditandai terlihat". Never include private accounts in any shared number.
+
+R42. Split income (SV10): one operation creates 2–5 income events in different active accounts of one personal workspace with the same date, category and description; parts sum exactly to the typed total; any failure rolls back all. Each part is then an ordinary event.
+
+Fixture (§7 of the spec): visible closing 3,440,000 + 800,000 = 4,240,000; income 3,400,000; top-up 100,000; gross 270,000; refunds 10,000; net 260,000; Makan 240,000; Transport 20,000. Cuthbert's personal report stays income 7,400,000, net spending 660,000, closing 6,740,000.

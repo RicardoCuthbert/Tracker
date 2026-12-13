@@ -28,19 +28,19 @@ export default async function WorkspacesPage() {
       result.data.length === 0 ? <section className="panel grid gap-4"><h2>No workspaces yet</h2><p>Your personal workspace hasn’t been set up.</p><a className="text-link" href="/auth/ready">Set up my personal workspace</a></section> :
       <section className="live-workspace-cards enter" aria-label="Your workspaces">{result.data.map(w => <a key={w.id} className="panel live-workspace-card" href={`/w/${w.id}`}>
         <span className="card-art"><Image src={`/illustrations/${w.kind === 'personal' ? 'care-for-the-cat.svg' : 'walking-together.svg'}`} alt="" width={180} height={120} unoptimized /></span>
-        <span className="card-body"><h2>{w.name}</h2><span className="small muted inline-flex items-center gap-2">{w.kind === 'personal' ? <LockKeyhole size={14} aria-hidden="true" /> : <Users size={14} aria-hidden="true" />}{w.kind === 'personal' ? 'Personal · Private to you' : `Shared · ${w.role === 'owner' ? 'You own it' : 'You’re a member'}`}</span></span>
+        <span className="card-body"><h2>{w.name}</h2><span className="small muted inline-flex items-center gap-2">{w.kind === 'personal' ? <LockKeyhole size={14} aria-hidden="true" /> : <Users size={14} aria-hidden="true" />}{w.kind === 'personal' ? 'Personal · Private to you' : `Shared · View only · ${w.role === 'owner' ? 'You own it' : 'You’re a member'}`}</span></span>
         <span className="text-link">Open<ArrowRight size={16} aria-hidden="true" /></span></a>)}</section>}
     {!invitations.ok ? <FinancialNotice error={invitations.error} retry="/workspaces" /> : pending.length > 0 && <section className="panel grid gap-4 mt-6" aria-label="Workspace invitations">
       <h2>Invitations <span className="badge">{pending.length}</span></h2>
       {pending.map(i => <div key={i.id} className="grid gap-2 border-t pt-4"><h3>{i.name}</h3>
         <p className="small muted">Expires {expires(i.expires_at)}</p>
-        {i.recipient_id === session.user.id ? <><p>Accept to share this workspace’s money with its members. Your personal workspace stays private.</p>
+        {i.recipient_id === session.user.id ? <><p>Partner hanya melihat akun yang masing-masing tandai terlihat.</p>
           <ManagementForm operation="accept" label="Accept invitation"><input type="hidden" name="invitation" value={i.id} /></ManagementForm></>
           : <p className="small muted">Waiting for <code title={i.recipient_id}>{i.recipient_id.slice(0, 8)}…</code> to accept.</p>}
       </div>)}
     </section>}
     {result.ok && <details className="panel live-sharing mt-6"><summary>Manage sharing<ChevronDown size={16} aria-hidden="true" /></summary><section className="grid gap-6 mt-4" aria-label="Workspace management">
-      <p className="muted">Personal money stays private. A shared workspace has room for two people, including you.</p>
+      <p className="muted">Partner hanya melihat akun yang masing-masing tandai terlihat. A shared workspace has room for two people, including you, and is view only.</p>
       <div className="grid gap-2"><h2>Your invite ID</h2><p className="small muted">Give it to the person who will invite you. It only identifies you; it doesn’t give access.</p><CopyId id={session.user.id} /></div>
       {!result.data.some(w => w.kind === 'shared') && <ManagementForm operation="create" label="Create shared workspace" />}
       {result.data.filter(w => w.kind === 'shared' && w.role === 'owner').map(w => <div className="grid gap-3" key={w.id}>

@@ -55,7 +55,7 @@ No bank synchronization, payments, debt servicing, tax advice, multi-currency, s
 |---|---|---|
 | P01 | Authentication | Separate verified signup accounts; sign-in, sign-out, recovery, expired-session handling; anonymous access denied |
 | P02 | Private workspaces | Exactly one personal workspace per user; other user cannot read or mutate any records or aggregates |
-| P03 | Shared workspace | At most one shared workspace per user; two participants initially; explicit invitation acceptance; members can manage shared finances |
+| P03 | Shared workspace | At most one shared workspace per user; two participants initially; explicit invitation acceptance. 2026-12-13 ([SHARED_VISIBILITY](SHARED_VISIBILITY.md)): read-only monitor of each member's visible accounts; members record money in their personal workspaces |
 | P04 | Accounts | Manual IDR cash, bank, e-wallet, and savings accounts; name, opening date/balance, history, archive action |
 | P05 | Transactions | Create, view, edit, void income/expense; default expense; date, amount, account, category, description; clear save status |
 | P06 | Transfers | Atomic movement between two accounts in the same workspace; balances change; income/expense do not |
@@ -64,7 +64,7 @@ No bank synchronization, payments, debt servicing, tax advice, multi-currency, s
 | P09 | Search and filtering | Transaction date range, account, category, type, text; predictable ordering and pagination; supporting rows reconcile with totals |
 | P10 | Monthly budgets | Explicit per-category amount for each calendar month; no automatic rollover; zero differs from unset |
 | P11 | Savings goals | Name, target amount, optional deadline, reservations and releases, exact progress; allocations are not expenses |
-| P12 | Household budgeting | Shared accounts, one shared expense record, shared categories/budgets/goals; creator and optional payer attribution distinct |
+| P12 | Household budgeting | 2026-12-13: household money is monitored through accounts each owner marks visible, with combined visible-only totals and categories; split income across private/visible accounts. Shared budgets/goals, reimbursement and debt are out of scope (SV §10) |
 | P13 | Corrections | Refund linked to original expense; explicit balance correction; void rather than erase; revision/audit evidence |
 | P14 | Reliability | Atomic writes, idempotent retries, conflict detection, access-aware caching, errors and exact arithmetic |
 
@@ -108,7 +108,7 @@ Choose month/year -> inspect period income and net spending plus closing cash ->
 
 ### J05 — Establish shared household
 
-One person creates a shared workspace -> sees exact shared visibility explanation -> invites the other verified identity -> other person signs in and explicitly accepts -> both see shared data. Personal data stays separate. Add shared tracked funds/accounts, record one household expense, and update shared budget. Rejoining, removal, and private-funded purchases follow decisions O01/O03, not improvised UI behavior.
+One person creates a shared workspace -> sees exact shared visibility explanation -> invites the other verified identity -> other person signs in and explicitly accepts. 2026-12-13: each person marks personal accounts "Tampilkan ke partner" (preview of disclosed fields in the form) -> both see those accounts, their transactions and combined visible-only totals in the read-only shared monitor. Unmarked accounts stay private. Rejoining and removal follow O03, not improvised UI behavior.
 
 ### J06 — Reserve savings
 
@@ -133,7 +133,7 @@ Authenticated routes are scoped by workspace identifier, checked on every reques
 | Goals | `/w/[workspaceId]/goals` | Targets, reservations/releases, deadlines, underfunding |
 | Settings | `/w/[workspaceId]/settings` | Workspace identity/membership, categories, account/session settings |
 
-Workspace switcher lists only authorized workspaces, visibly labeled Personal or Shared. No combined Personal + Shared total in MVP. Selected period and non-text filter identifiers use validated URL parameters; private search text stays in transient page state and a validated request body, never a URL, browser-history entry, analytics event, or log. Filters never widen permissions. Settings can show membership only inside the authorized workspace. Signed-out users get no private titles or cached page content.
+Workspace switcher lists only authorized workspaces, visibly labeled Personal or Shared. No combined Personal + Shared total in MVP; 2026-12-13: the shared monitor combines visible accounts only, labeled "Hanya akun yang ditandai terlihat" (SV9). Selected period and non-text filter identifiers use validated URL parameters; private search text stays in transient page state and a validated request body, never a URL, browser-history entry, analytics event, or log. Filters never widen permissions. Settings can show membership only inside the authorized workspace. Signed-out users get no private titles or cached page content.
 
 Mobile: Overview, Transactions, Budgets, More; More exposes Accounts, Goals, Settings. Desktop: named sidebar destinations. Chart rows drill into the exact supporting period/category. Shared attribution filters are optional later; no person comparisons required for launch.
 

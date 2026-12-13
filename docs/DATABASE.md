@@ -6,6 +6,17 @@ through authenticated Server Actions. No new migration or hosted database change
 See [scope, commands and evidence](TRANSACTION_MANAGEMENT.md). Historical
 sample-only/read-only statements below describe the earlier delivery.
 
+2026-12-13 shared monitor: migration **005** (`2026121300005_shared_visibility.sql`, additive, no data
+deleted) adds `ledger.accounts.visible_to_partner` (default false; trigger `account_visibility` rejects true
+outside personal workspaces), a read-only guard in `ledger.begin_operation` (every financial write RPC
+rejects `kind='shared'` with `42501`; invite/accept are unaffected), `visible_to_partner` in
+`save_financial_record` (omitted keeps the stored value; versioned and audited as before),
+`save_split_income(w,op,p)` (2–5 income parts, one operation, audit per row, all-or-nothing) and
+`read_shared_view(w,month_start)` (security definer, active shared members only; curated JSON with no
+account/workspace/transaction/operation IDs; transfer private sides replaced by Top-up/Pindah keluar).
+No RLS policy changed. 18 public RPCs. Rules: [SHARED_VISIBILITY](SHARED_VISIBILITY.md); tests:
+`tests/db/shared-visibility.test.mjs`. Hosted application is a manual owner step.
+
 2026-11-07 Auth/workspace change: migration **004** supersedes the allowlist,
 global singleton and literal two-member rules described historically below.
 `ledger.allowed()` now requires a verified Auth identity. A protected Auth trigger

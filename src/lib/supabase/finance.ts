@@ -3,12 +3,20 @@ import type { Database } from './database.types.ts';
 import { financialError, type FinancialResult } from './errors.ts';
 
 export type Workspace = { id: string; name: string; kind: 'personal' | 'shared'; role?: 'owner' | 'member' };
-export type Account = { id: string; name: string; balance: string; reserved: string; shortfall: string; archived: boolean; openingDate: string };
+export type Account = { id: string; name: string; kind: string; balance: string; reserved: string; shortfall: string; archived: boolean;
+  openingDate: string; openingBalance: string; version: number; visible: boolean };
 export type Category = { id: string; name: string; kind: 'income' | 'expense'; archived: boolean };
 export type Transaction = { id: string; kind: string; amount: string; economicDate: string; description: string; voided: boolean;
   version: number; accountId: string; destinationAccountId: string | null; categoryId: string | null; paidBy: string | null };
 export type Report = { income: string; grossExpenses: string; refunds: string; netSpending: string; closingCash: string | null; asOf: string | null;
   categories: { id: string; name: string; spent: string }[] };
+export type SharedTotals = { closingBalance: string | null; income: string; topUp: string; moveOut: string; corrections: string;
+  grossExpenses: string; refunds: string; netSpending: string; categories: { name: string; amount: string }[] };
+export type SharedEntry = { economicDate: string; type: 'income' | 'expense' | 'refund' | 'correction' | 'top_up' | 'move_out' | 'internal';
+  amount: string; category: string | null; description: string; voided: boolean; account: string; toAccount: string | null };
+export type SharedMember = { isSelf: boolean; totals: SharedTotals; transactions: SharedEntry[];
+  accounts: { name: string; kind: string; openingDate: string; openingBalance: string; closingBalance: string | null }[] };
+export type SharedView = { asOf: string | null; members: SharedMember[]; combined: SharedTotals };
 export const validWorkspaceId = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 function object(value: unknown): Record<string, unknown> {
@@ -36,8 +44,10 @@ function decodeWorkspace(w: string, value: unknown) {
   const accounts: Account[] = array(row.accounts).map(value => {
     const a = object(value);
     if (a.workspace_id !== w) throw new Error('Invalid response');
-    return { id: id(a.id), name: text(a.name), balance: money(a.balance), reserved: money(a.reserved), shortfall: money(a.shortfall),
-      archived: a.archived_at !== null, openingDate: text(a.opening_date) };
+    return { id: id(a.id), name: text(a.name), kind: text(a.kind), balance: money(a.balance), reserved: money(a.reserved), shortfall: money(a.shortfall),
+      archived: a.archived_at !== null, openingDate: text(a.opening_date), openingBalance: money(a.opening_balance), version: revision(a.version),
+      // Absent before migration 005: private is the safe reading.
+      visible: a.visible_to_partner === true };
   });
   const categories: Category[] = array(row.categories).map(value => {
     const c = object(value);
@@ -75,6 +85,33 @@ function decodeReport(value: unknown): Report {
     closingCash: r.closing_cash === null ? null : money(r.closing_cash), asOf: r.as_of === null ? null : text(r.as_of), categories };
 }
 
+const nullable = (value: unknown) => value === null ? null : money(value);
+function decodeTotals(value: unknown, categoriesValue: unknown): SharedTotals {
+  const t = object(value);
+  const categories = array(categoriesValue).map(value => { const c = object(value); return { name: text(c.name), amount: money(c.amount) }; });
+  if (categories.reduce((sum, c) => sum + BigInt(c.amount), 0n) !== BigInt(money(t.net_spending))) throw new Error('Invalid category totals');
+  return { closingBalance: nullable(t.closing_balance), income: money(t.income), topUp: money(t.top_up), moveOut: money(t.move_out),
+    corrections: money(t.corrections), grossExpenses: money(t.gross_expenses), refunds: money(t.refunds), netSpending: money(t.net_spending), categories };
+}
+const entryTypes = ['income', 'expense', 'refund', 'correction', 'top_up', 'move_out', 'internal'];
+function decodeSharedView(value: unknown): SharedView {
+  const r = object(value);
+  const members = array(r.members).map(value => {
+    const m = object(value);
+    if (typeof m.is_self !== 'boolean') throw new Error('Invalid response');
+    return { isSelf: m.is_self, totals: decodeTotals(m.totals, m.categories),
+      accounts: array(m.accounts).map(value => { const a = object(value);
+        return { name: text(a.name), kind: text(a.kind), openingDate: text(a.opening_date), openingBalance: money(a.opening_balance), closingBalance: nullable(a.closing_balance) }; }),
+      transactions: array(m.transactions).map(value => { const e = object(value);
+        if (!entryTypes.includes(text(e.type)) || typeof e.voided !== 'boolean') throw new Error('Invalid response');
+        return { economicDate: text(e.economic_date), type: e.type as SharedEntry['type'], amount: money(e.amount), category: e.category === null ? null : text(e.category),
+          description: text(e.description), voided: e.voided, account: text(e.account), toAccount: e.to_account === null ? null : text(e.to_account) }; }) };
+  });
+  const combined = object(r.combined);
+  if (members.filter(m => m.isSelf).length !== 1) throw new Error('Invalid response');
+  return { asOf: r.as_of === null ? null : text(r.as_of), members, combined: decodeTotals(combined, combined.categories) };
+}
+
 async function read<T>(request: PromiseLike<{ data: unknown; error: { code?: string } | null }>, decode: (value: unknown) => T): Promise<FinancialResult<T>> {
   try {
     const { data, error } = await request;
@@ -107,5 +144,6 @@ export function financeReader(client: SupabaseClient<Database>) {
       const r = object(value);
       return { ...decodeWorkspace(w, r.workspace), report: decodeReport(r.report), transactions: decodeTransactions(w, r.transactions) };
     }),
+    sharedView: (w: string, start: string) => read(client.rpc('read_shared_view', { w, month_start: start }), decodeSharedView),
   };
 }

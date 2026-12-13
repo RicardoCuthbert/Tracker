@@ -23,6 +23,15 @@ Implementation plan:
 - Regenerate RPC types; update contracts/docs. Run lint, typecheck, unit/database
   tests, production build and HTTP smoke. Record hosted/browser limitations.
 
+## Shared monitor — 2026-12-13
+
+[SHARED_VISIBILITY](SHARED_VISIBILITY.md) (SV1–SV12, migration 005) changes what a shared membership
+shows: only accounts each member marks "Tampilkan ke partner", through `read_shared_view`. Membership
+still never grants RLS access to another person's ledger rows; revoking it closes the monitor both ways
+at once. The shared workspace is read-only (no add/edit/void controls; Transactions/Accounts routes
+redirect to its overview). Invitation and acceptance are unchanged; the invitation copy now reads
+"Partner hanya melihat akun yang masing-masing tandai terlihat."
+
 ## Supabase Dashboard and migration setup
 
 No hosted migrations, identities, settings or messages changed during this task.

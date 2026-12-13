@@ -78,6 +78,8 @@ Do not add microservices, generic permissions engines, event-sourcing infrastruc
 
 **Priority:** high. **Owner:** Cuthbert and Valen. **Gate:** before M03 schema approval and M09 shared-finance implementation.
 
+2026-12-13: **launch disposition (in force, implemented locally in migration 005):** no reimbursement or debt; household money is monitored through accounts each owner marks visible ([SHARED_VISIBILITY.md](SHARED_VISIBILITY.md)). The rest of this entry is historical context for any future reimbursement design.
+
 Current proposed MVP covers household expenses paid from funds already represented in shared accounts. A private bank account cannot appear as a shared posting account. This is a deliberate limit, not a complete reimbursement model.
 
 Recommended launch boundary: shared accounts start with a documented opening balance; routine external household capital funding is a separately typed non-income movement, if needed. Do not mislabel funding as salary or use arbitrary corrections without an approved rule. Decide whether top-ups are frequent enough to include this movement in MVP; if included, update the transaction type/model, reconciliation equation, acceptance fixtures, and roadmap before implementation.
@@ -155,3 +157,26 @@ in Safari; Google sign-in inside the standalone window needs a real-device check
 Native store apps (Capacitor/React Native) remain out of scope. Evidence: unit test
 (manifest icons match file pixel sizes, no service worker), HTTP smoke (manifest served,
 `<link rel="manifest">`, theme-color, web-app-capable meta).
+
+## 2026-12-13 — Shared hanya-pantau, akun terlihat (accepted, implemented locally)
+
+**Status:** accepted 2026-12-13 by the owner (Cuthbert) and Valen (Valen's approval relayed
+by the owner in chat). Local implementation authorized by the owner's coding-agent brief;
+hosted migration remains a manual owner step; no deploy/push. Spec: [SHARED_VISIBILITY.md](SHARED_VISIBILITY.md).
+
+Cause: the owner expected the shared workspace to show partners' personal money; the
+build treats shared as a separate third ledger (R20/R34) funded only by opening balances.
+Combining whole personal workspaces was rejected because it removes privacy.
+
+Proposal: every transaction lives in its owner's personal workspace; each personal
+account has an owner-controlled `visible_to_partner` flag; the shared workspace becomes
+read-only and shows only flagged accounts of active members through one curated
+`read_shared_view` RPC (no RLS widening). Income can be split atomically across accounts.
+Transfers from private accounts appear only as top-ups. Unflagging hides the whole history.
+Legacy shared financial rows are archived, not deleted.
+
+Implementation 2026-12-13: migration 005 (local file; hosted application is a manual owner step), `read_shared_view`, `save_split_income`, account visibility UI, read-only shared monitor. Evidence: `tests/db/shared-visibility.test.mjs`, unit tests for split/visibility validation and write verification.
+
+Consequence: supersedes AGENTS "no automatic mirroring or combined totals",
+R20/R34–R36 for shared, PRODUCT P03/P12/J05, and gives O01 a launch disposition (no
+reimbursement/debt; household money monitored through visible accounts).

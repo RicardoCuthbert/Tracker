@@ -151,7 +151,7 @@ try {
     await page.getByLabel('Opening date', { exact: true }).fill('2026-01-01');
     await page.getByLabel('Opening balance', { exact: false }).fill(opening); await save();
   }
-  assert.match(await page.locator('.live-account-list').innerText(), /Fixture Savings\s+Rp\s?0/);
+  assert.match(await page.locator('.live-account-list').innerText(), /Fixture Savings\s+Private\s+Rp\s?0/);
   assert.equal(await page.getByRole('heading', { name: 'Add your first account', exact: true }).count(), 0);
   await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
   await pick('Transaction type', 'income');
@@ -298,23 +298,34 @@ try {
   const shared = await rpcAs(users[0], 'create_shared_workspace');
   const invite = await rpcAs(users[0], 'invite_member', [shared, users[1]]);
   await rpcAs(users[1], 'accept_invite', [invite]);
+  // SHARED_VISIBILITY: shared is a read-only monitor of accounts each person marks visible.
   await page.bringToFront(); await page.goto(`${origin}/w/${shared}`);
-  assert.equal(await page.locator('.area-recent .empty-illustration').getAttribute('src'), '/illustrations/plan-together.svg');
-  await page.locator('.area-recent .empty-illustration').evaluate(image => image.decode());
+  await page.getByRole('heading', { name: 'Belum ada akun yang ditampilkan.', exact: true }).waitFor();
+  await page.locator('.empty-illustration').first().evaluate(image => image.decode());
   await page.screenshot({ path: 'test-results/branding-shared-empty-mobile.png', fullPage: true });
-  await page.getByRole('button', { name: 'Add account', exact: true }).click();
-  await page.getByLabel('Account name', { exact: true }).fill('Fixture Shared');
-  await page.getByLabel('Opening balance', { exact: false }).fill('500.000'); await save();
-  await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
-  await page.getByLabel('Amount', { exact: true }).fill('10.000'); await save();
+  const writeControls = target => target.getByRole('button', { name: /^(Add|Save|Remove)/ }).count();
+  assert.equal(await writeControls(page), 0, 'Shared monitor has no add/edit/remove controls');
+  await page.goto(`${origin}/w/${shared}/transactions`); await page.waitForURL(new RegExp(`/w/${shared}\\?month=`));
+  await page.goto(`${origin}/w/${w}/accounts`);
+  const toggleVisibility = async () => {
+    await page.getByRole('button', { name: /^Fixture Cash, .*Change partner visibility$/ }).click();
+    await page.getByRole('switch', { name: 'Tampilkan ke partner' }).click(); await save();
+  };
+  await toggleVisibility();
+  await page.getByText('Shown to partner', { exact: true }).waitFor();
   await second.bringToFront(); await second.goto(`${origin}/w/${shared}`);
-  await second.locator('.ledger-row').waitFor(); assert.equal(await second.locator('.ledger-row').count(), 1);
-  assert.doesNotMatch(await second.locator('body').innerText(), /Fixture Cash|Fixture groceries|Fixture Salary/);
-  for (const actor of users) {
-    const report = await rpcAs(actor, 'monthly_report', [shared, `${month}-01`]);
-    assert.equal(report.income, '0'); assert.equal(report.net_spending, '10000'); assert.equal(report.closing_cash, '490000');
-  }
-  await page.bringToFront(); await page.goto(`${origin}/w/${shared}`);
+  await second.getByText('Hanya akun yang ditandai terlihat', { exact: true }).first().waitFor();
+  const partnerView = await second.locator('body').innerText();
+  assert.match(partnerView, /Fixture Cash/); assert.doesNotMatch(partnerView, /Fixture Savings/);
+  assert.equal(await writeControls(second), 0);
+  await second.setViewportSize({ width: 320, height: 800 });
+  assert.equal(await second.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'Shared monitor reflows at 320px');
+  await second.screenshot({ path: 'test-results/shared-monitor-320.png', fullPage: true });
+  await assert.rejects(() => rpcAs(users[1], 'save_transaction', [shared, randomUUID(), JSON.stringify({ amount: '1', account_id: randomUUID() }), 0]), e => e.code === '42501');
+  await page.bringToFront(); await toggleVisibility();
+  await second.reload(); await second.getByText('Hanya akun yang ditandai terlihat', { exact: true }).first().waitFor();
+  assert.doesNotMatch(await second.locator('body').innerText(), /Fixture Cash/, 'Unflagging hides the account immediately');
+  await page.goto(`${origin}/w/${w}`);
   await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
   await page.getByLabel('Notes (optional)').fill('Draft belonging to the old identity');
   const otherCookie = (await contexts[1].cookies()).find(c => c.name === 'sb-127-auth-token');
@@ -325,18 +336,6 @@ try {
   await page.getByRole('button', { name: 'Account: 1@fixture.invalid', exact: true }).waitFor();
   assert.equal(await page.getByRole('dialog').count(), 0);
   assert.doesNotMatch(await page.locator('body').innerText(), /Draft belonging to the old identity/);
-  const sharedEntries = await rpcAs(users[1], 'read_transactions', [shared, `${month}-01`, `${Number(month.slice(0, 4)) + 1}-01-01`]);
-  const original = sharedEntries.find(entry => entry.kind === 'expense');
-  await rpcAs(users[1], 'save_transaction', [shared, randomUUID(), JSON.stringify({ kind: 'refund', amount: '10000',
-    account_id: original.postings[0].account_id, original_expense_id: original.id, economic_date: today }), 0]);
-  const balanced = await rpcAs(users[1], 'monthly_report', [shared, `${month}-01`]);
-  assert.equal(balanced.gross_expenses, '10000'); assert.equal(balanced.refunds, '10000');
-  assert.equal(balanced.net_spending, '0'); assert.equal(balanced.closing_cash, '500000');
-  await page.goto(`${origin}/w/${shared}`);
-  await page.getByRole('heading', { name: 'Spending and refunds balance out', exact: true }).waitFor();
-  assert.equal(await page.getByRole('heading', { name: 'Spending and refunds balance out', exact: true }).isVisible(), true,
-    'Zero net spending with recorded expenses/refunds must differ from no spending activity');
-  assert.equal(await page.getByText('Record an expense to see where your money goes.', { exact: true }).isVisible(), false);
   const sample = await contexts[1].newPage(); sample.on('pageerror', e => errors.push(e.message));
   await sample.setViewportSize({ width: 375, height: 812 });
   for (const route of ['/budgets', '/goals', '/settings']) {
@@ -345,7 +344,7 @@ try {
     assert.equal(await sample.locator('.mock-note').count(), 0, 'Production build never shows prototype sample balances');
   }
   assert.deepEqual(errors, []);
-  console.log('PASS local browser: id-ID Rp/dot input identical to display and caret editing, empty income category recovery/selection with retained draft, account/category creation, expense default, validation/draft, committed-lost retry across blur/access failure, concealed portals, conflict, income, transfer, edit/date/void, month empty state, 320px reflow, identity-change draft clearing, two isolated identities, private denial, shared single counting and sample routes closed in production. Real SQL/RLS; fixture Auth adapter only.');
+  console.log('PASS local browser: id-ID Rp/dot input identical to display and caret editing, empty income category recovery/selection with retained draft, account/category creation, expense default, validation/draft, committed-lost retry across blur/access failure, concealed portals, conflict, income, transfer, edit/date/void, month empty state, 320px reflow, identity-change draft clearing, two isolated identities, private denial, read-only shared monitor with partner visibility toggle and sample routes closed in production. Real SQL/RLS; fixture Auth adapter only.');
 } catch (error) {
   console.error(appOutput);
   for (const context of browser?.contexts() ?? []) for (const p of context.pages()) {

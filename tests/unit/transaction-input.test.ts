@@ -62,3 +62,44 @@ test('formatted visible IDR inputs serialize exact integer strings and reject ma
     assert.equal(validateFinancialForm(form({ amount }), '2026-11-07').ok, false);
   }
 });
+test('split income needs 2–5 parts in different accounts, whole rupiah, adding up exactly to the total', () => {
+  const c = '44444444-4444-4444-8444-444444444444', d = '55555555-5555-4555-8555-555555555555';
+  const ids = Array.from({ length: 6 }, (_, i) => `6666666${i}-6666-4666-8666-666666666666`);
+  const accounts = [a, b, c, d, w, '77777777-7777-4777-8777-777777777777'];
+  const split = (amounts: string[], extra: Record<string, string> = {}) => form({ operation: 'split_income', amount: 'Rp7.400.000', category_id: c,
+    account_id: undefined, description: 'Gaji', ...Object.fromEntries(amounts.flatMap((amount, i) =>
+      [[`split_id_${i}`, ids[i]], [`split_account_${i}`, accounts[i]], [`split_amount_${i}`, amount]])), ...extra });
+  const ok = validateFinancialForm(split(['Rp4.000.000', '3400000']), '2026-11-07');
+  assert.ok(ok.ok, JSON.stringify(ok));
+  assert.equal(ok.command.name, 'save_split_income');
+  assert.deepEqual(ok.command.args.p, { economic_date: '2026-11-07', category_id: c, description: 'Gaji', total: '7400000',
+    parts: [{ id: ids[0], account_id: a, amount: '4000000' }, { id: ids[1], account_id: b, amount: '3400000' }] });
+  assert.ok(validateFinancialForm(split(['1000000', '1000000', '1000000', '1000000', '3400000']), '2026-11-07').ok, 'five parts');
+  for (const [label, input] of [
+    ['one part', split(['7400000'])],
+    ['six parts are ignored beyond five, so the sum differs', split(['1000000', '1000000', '1000000', '1000000', '1400000', '2000000'])],
+    ['sum below total', split(['4000000', '3399999'])],
+    ['decimal rupiah', split(['4000000', '3400000,5'])],
+    ['zero part', split(['7400000', '0'])],
+    ['same account twice', split(['4000000', '3400000'], { split_account_1: a })],
+    ['missing category', split(['4000000', '3400000'], { category_id: '' })],
+  ] as const) {
+    const result = validateFinancialForm(input, '2026-11-07');
+    assert.equal(result.ok, false, label);
+  }
+  const mismatch = validateFinancialForm(split(['4000000', '3399999']), '2026-11-07');
+  assert.ok(!mismatch.ok && mismatch.errors.split === 'The parts must add up to the total.');
+});
+test('account visibility is an explicit boolean and lets an existing account change through its revision', () => {
+  const account = (values: Record<string, string>) => validateFinancialForm(form({ operation: 'account', name: 'Dompet', kind: 'cash',
+    opening_balance: '0', opening_date: '2026-11-01', ...values }), '2026-11-07');
+  const created = account({});
+  if (!created.ok || created.command.name !== 'save_financial_record') throw new Error('expected an account record');
+  assert.ok(!('visible_to_partner' in (created.command.args.p as object)), 'omitted keeps the database default');
+  const shown = account({ visible_to_partner: 'true', version: '3' });
+  assert.ok(shown.ok);
+  if (shown.command.name !== 'save_financial_record') throw new Error('expected an account record');
+  assert.equal((shown.command.args.p as Record<string, unknown>).visible_to_partner, true);
+  assert.equal(shown.command.args.expected_version, 3);
+  assert.equal(account({ visible_to_partner: 'on' }).ok, false);
+});

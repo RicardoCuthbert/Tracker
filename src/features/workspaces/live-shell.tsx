@@ -10,12 +10,14 @@ export function LiveShell({ workspace, email, current, month, children }: {
 }) {
   const Icon = workspace.kind === 'personal' ? LockKeyhole : Users;
   const query = month ? `?month=${month}` : '';
-  const sections = [
+  const all = [
     { id: 'overview', href: `/w/${workspace.id}${query}`, label: 'Overview', icon: LayoutDashboard },
     { id: 'transactions', href: `/w/${workspace.id}/transactions${query}`, label: 'Transactions', icon: ArrowDownUp },
     { id: 'accounts', href: `/w/${workspace.id}/accounts`, label: 'Accounts', icon: Wallet },
   ] as const;
-  const privacy = workspace.kind === 'personal' ? 'Private to you' : 'Shared with members';
+  // The shared workspace is a read-only monitor: its overview is the only page.
+  const sections = workspace.kind === 'shared' ? all.slice(0, 1) : all;
+  const privacy = workspace.kind === 'personal' ? 'Private to you' : 'Shared · view only';
   return <div className="live-app">
     <a href="#main-content" className="skip-link">Skip to content</a>
     <aside className="sidebar" aria-label="Application sidebar">

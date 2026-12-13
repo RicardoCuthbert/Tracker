@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { EmptyState } from '@/components/brand/empty-state';
 import { formatIDR, shortDate } from '@/lib/prototype';
 import { FinancialDialog } from '@/features/transactions/forms';
@@ -9,6 +10,8 @@ import { loadWorkspace, type WorkspaceParams } from '../workspace-data';
 export default async function AccountsPage(request: WorkspaceParams) {
   const result = await loadWorkspace(request);
   if ('view' in result) return result.view;
+  // SV2: the shared workspace has no ledger pages to write to; its monitor is the overview.
+  if (result.shared) redirect(`/w/${result.shared.w}?month=${result.shared.range.month}`);
   const { session, workspace, accounts, categories, report, formProps, key } = result.data;
   return <LiveShell workspace={workspace} email={session.user.email} current="accounts">
     <div className="page-heading enter">
@@ -21,7 +24,7 @@ export default async function AccountsPage(request: WorkspaceParams) {
           <p className="small muted">{report.asOf ? `As of ${shortDate(report.asOf)}, ${report.asOf.slice(0, 4)}` : 'Recorded balances'}</p></div>
           {report.closingCash !== null && <div className="text-right"><p className="small muted">All accounts</p><p className="account-total">{formatIDR(report.closingCash)}</p></div>}</div>
         {accounts.length === 0 ? <EmptyState illustration="wallet" title="Add your first account" description="Start with what it holds today. Opening funds aren’t counted as income." />
-          : <AccountList accounts={accounts} />}
+          : <AccountList accounts={accounts} formProps={formProps} dialogKey={key} />}
       </section>
       <section className="panel area-accounts" aria-labelledby="categories-heading">
         <div className="panel-heading"><div><h2 id="categories-heading">Categories</h2><p className="small muted">Used when you record income and spending</p></div>

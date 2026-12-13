@@ -15,10 +15,12 @@ export type Database = {
       list_workspaces: { Args: Record<string, never>; Returns: Json };
       monthly_report: { Args: { w: string; month_start: string }; Returns: Json };
       read_audit: { Args: { w: string; after_id?: string }; Returns: Json };
+      read_shared_view: { Args: { w: string; month_start: string }; Returns: Json };
       read_transactions: { Args: { w: string; from_date: string; until_date: string; after_date?: string; after_id?: string; page_size?: number }; Returns: Json };
       read_workspace: { Args: { w: string }; Returns: Json };
       read_workspace_overview: { Args: { w: string; month_start: string }; Returns: Json };
       save_financial_record: { Args: { w: string; op: string; entity: string; p: Json; expected_version?: number }; Returns: Json };
+      save_split_income: { Args: { w: string; op: string; p: Json }; Returns: Json };
       save_transaction: { Args: { w: string; op: string; p: Json; expected_version?: number }; Returns: Json };
       void_transaction: { Args: { w: string; op: string; item: string; expected_version: number; reason: string }; Returns: Json };
     };

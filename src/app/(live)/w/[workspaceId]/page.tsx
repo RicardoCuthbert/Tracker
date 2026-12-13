@@ -7,6 +7,7 @@ import { CategoryBreakdown } from '@/features/transactions/category-breakdown';
 import { AccountList } from '@/features/workspaces/account-list';
 import { LiveShell } from '@/features/workspaces/live-shell';
 import { MonthNav } from '@/features/workspaces/month-nav';
+import { SharedOverview } from '@/features/workspaces/shared-overview';
 import { loadWorkspace, type WorkspaceParams } from './workspace-data';
 
 function greeting(name: string) {
@@ -17,6 +18,7 @@ function greeting(name: string) {
 export default async function WorkspacePage(request: WorkspaceParams) {
   const result = await loadWorkspace(request);
   if ('view' in result) return result.view;
+  if (result.shared) { const { session, ...shared } = result.shared; return <SharedOverview email={session.user.email} {...shared} />; }
   const { session, w, range, today, workspace, accounts, categories, report, transactions, breakdown, colors, formProps, key } = result.data;
   const metadata = session.user.user_metadata as { full_name?: unknown; name?: unknown } | undefined;
   const fullName = typeof metadata?.full_name === 'string' ? metadata.full_name : typeof metadata?.name === 'string' ? metadata.name : '';
@@ -48,7 +50,7 @@ export default async function WorkspacePage(request: WorkspaceParams) {
       <section className="panel area-recent" aria-labelledby="recent-heading">
         <div className="panel-heading"><div><h2 id="recent-heading">{complete ? 'Latest transactions' : 'Transactions'}</h2><p className="small muted">{complete ? 'Newest first' : 'The month’s first entries, by date'}</p></div>
           {transactions.length > 0 && <a className="text-link" href={all}>See all<ArrowRight size={16} aria-hidden="true" /></a>}</div>
-        {recent.length === 0 ? <EmptyState illustration={workspace.kind === 'shared' ? 'shared' : 'transactions'} title="Nothing recorded this month" description="Add a transaction, or choose another month." />
+        {recent.length === 0 ? <EmptyState illustration="transactions" title="Nothing recorded this month" description="Add a transaction, or choose another month." />
           : <LedgerList transactions={recent} accounts={accounts} categories={categories} colors={colors} formProps={formProps} dialogKey={key} />}
       </section>
       <section className="panel area-categories" aria-labelledby="categories-heading">
@@ -61,7 +63,7 @@ export default async function WorkspacePage(request: WorkspaceParams) {
         <div className="panel-heading"><div><h2 id="accounts-heading">Accounts</h2><p className="small muted">Recorded balances</p></div>
           <FinancialDialog key={key('account')} {...formProps} operation="account" /></div>
         {accounts.length === 0 ? <EmptyState illustration="wallet" title="Add your first account" description="Start with what it holds today. Opening funds aren’t counted as income." />
-          : <AccountList accounts={accounts} />}
+          : <AccountList accounts={accounts} formProps={formProps} dialogKey={key} />}
       </section>
     </div>
   </LiveShell>;

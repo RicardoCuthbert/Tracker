@@ -11,6 +11,7 @@ export async function writeFinancialCommand(client: SupabaseClient<Database>, co
     // Keep the discriminated argument types; all RPCs reauthorize and commit atomically.
     const response = command.name === 'save_transaction' ? await client.rpc(command.name, command.args)
       : command.name === 'save_financial_record' ? await client.rpc(command.name, command.args)
+      : command.name === 'save_split_income' ? await client.rpc(command.name, command.args)
       : await client.rpc(command.name, command.args);
     if (response.error) {
       const code = response.error.code;
@@ -21,10 +22,22 @@ export async function writeFinancialCommand(client: SupabaseClient<Database>, co
       return uncertain;
     }
     const row = response.data;
+    if (command.name === 'save_split_income') {
+      // Every part must come back as a first-revision income row in this workspace, in order.
+      const parts = (command.args.p as { parts: { id: string }[] }).parts;
+      const rows = Array.isArray(row) ? row : [];
+      const confirmed = rows.length === parts.length && rows.every((r, i) => !!r && typeof r === 'object' && !Array.isArray(r) &&
+        r.workspace_id === command.args.w && r.id === parts[i].id && r.kind === 'income' && r.version === '1');
+      return confirmed ? { status: 'saved', message: 'Saved. Balances updated.' } : uncertain;
+    }
     const expectedId = command.name === 'void_transaction' ? command.args.item
       : (command.args.p as Record<string, unknown>).id;
     if (!row || typeof row !== 'object' || Array.isArray(row) || row.workspace_id !== command.args.w || row.id !== expectedId ||
       typeof row.version !== 'string' || !/^[1-9][0-9]*$/.test(row.version)) return uncertain;
+    const visible = command.name === 'save_financial_record' ? (command.args.p as Record<string, unknown>).visible_to_partner : undefined;
+    // A database without migration 005 ignores the flag; never report a visibility change it did not store.
+    if (visible !== undefined && row.visible_to_partner !== visible)
+      return { status: 'conflict', message: 'The account was saved, but partner visibility isn’t available yet. Reload, then contact the project owner.' };
     return { status: 'saved', message: command.name === 'void_transaction' ? 'Balances updated. The record stays in history.' : 'Saved. Balances updated.' };
   } catch { return uncertain; }
 }
