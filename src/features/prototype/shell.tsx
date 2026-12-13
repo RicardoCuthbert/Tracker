@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { usePathname } from "next/navigation";
-import { ArrowDownUp, ArrowUpRight, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Ellipsis, FlaskConical, LayoutDashboard, LockKeyhole, PiggyBank, Settings2, ShieldCheck, Users, Wallet } from "lucide-react";
+import { ArrowDownUp, ArrowUpRight, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Ellipsis, FlaskConical, LayoutDashboard, LockKeyhole, Settings2, ShieldCheck, Users, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -14,9 +14,7 @@ import { AddTransaction } from "./transaction-dialog";
 const navigation = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/transactions", label: "Transactions", icon: ArrowDownUp },
-  { href: "/budgets", label: "Budgets", icon: ChartNoAxesCombined },
   { href: "/accounts", label: "Accounts", icon: Wallet },
-  { href: "/goals", label: "Savings goals", icon: PiggyBank },
 ];
 
 export function WorkspaceSwitcher() {
@@ -53,7 +51,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <p className="page-footer"><ShieldCheck size={16} aria-hidden="true" />Made for a more considered relationship with money.</p>
       </main>
     </div>
-    <nav className="mobile-nav" aria-label="Mobile navigation">{navigation.slice(0,3).map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined}><Icon size={20} aria-hidden="true" />{label}</Link>)}<DropdownMenu><DropdownMenuTrigger aria-label="More pages" aria-current={["/goals", "/accounts", "/settings"].includes(path) ? "page" : undefined}><Ellipsis size={20} aria-hidden="true" />More</DropdownMenuTrigger><DropdownMenuContent align="end" side="top" sideOffset={12}>{navigation.slice(3).map(({ href, label, icon: Icon }) => <DropdownMenuItem key={href} asChild><Link href={href}><Icon size={18} aria-hidden="true" />{label}</Link></DropdownMenuItem>)}<DropdownMenuItem asChild><Link href="/settings"><Settings2 size={18} aria-hidden="true" />Settings & preview</Link></DropdownMenuItem><DropdownMenuItem asChild><Link href="/sign-in">Sign-in preview</Link></DropdownMenuItem></DropdownMenuContent></DropdownMenu></nav>
+    <nav className="mobile-nav" aria-label="Mobile navigation">{navigation.slice(0,3).map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined}><Icon size={20} aria-hidden="true" />{label}</Link>)}<DropdownMenu><DropdownMenuTrigger aria-label="More pages" aria-current={["/accounts", "/settings"].includes(path) ? "page" : undefined}><Ellipsis size={20} aria-hidden="true" />More</DropdownMenuTrigger><DropdownMenuContent align="end" side="top" sideOffset={12}>{navigation.slice(3).map(({ href, label, icon: Icon }) => <DropdownMenuItem key={href} asChild><Link href={href}><Icon size={18} aria-hidden="true" />{label}</Link></DropdownMenuItem>)}<DropdownMenuItem asChild><Link href="/settings"><Settings2 size={18} aria-hidden="true" />Settings & preview</Link></DropdownMenuItem><DropdownMenuItem asChild><Link href="/sign-in">Sign-in preview</Link></DropdownMenuItem></DropdownMenuContent></DropdownMenu></nav>
   </>;
 }
 

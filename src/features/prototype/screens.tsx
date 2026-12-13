@@ -4,17 +4,16 @@ import { EmptyState } from "@/components/brand/empty-state";
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowDownLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, CircleHelp, Home, Info, Landmark, Plane, Search, ShieldCheck, ShoppingBasket, Wallet } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, Info, Landmark, Search, ShoppingBasket, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { usePrototype } from "./context";
 import { PageHeading } from "./shell";
 import { ContentState } from "./states";
-import { accountSnapshots, goals, type Budget, type Entry, type Snapshot } from "./mock-data";
+import { accountSnapshots, type Entry, type Snapshot } from "./mock-data";
 import { SpendingChart } from "./spending-chart";
-import { MonthlyTrend } from "./monthly-trend";
-import { formatIDR, monthLabel, shortDate } from "@/lib/prototype";
+import { formatIDR, shortDate } from "@/lib/prototype";
 
 function PanelHeading({ title, subtitle, href, action }: { title: string; subtitle?: string; href?: string; action?: string }) {
   return <div className="panel-heading"><div><h2>{title}</h2>{subtitle && <p className="small muted">{subtitle}</p>}</div>{href && <Link href={href} className="text-link">{action ?? "View all"}<ArrowRight size={14} aria-hidden="true" /></Link>}</div>;
@@ -28,27 +27,12 @@ function Summary({ data }: { data: Snapshot }) {
   </section>;
 }
 
-export function BudgetRow({ row }: { row: Budget }) {
-  return <div className="budget-row"><div className="budget-row-top"><span>{row.name}</span><span className="money">{formatIDR(row.spent)} <span className="muted">{row.planned !== null ? `of ${formatIDR(row.planned)}` : "· No plan"}</span></span></div><div className="budget-track" role="progressbar" aria-label={`${row.name} budget used`} aria-valuenow={row.progress} aria-valuemin={0} aria-valuemax={100} aria-valuetext={row.planned === null ? "Budget not set" : `${formatIDR(row.spent)} spent of ${formatIDR(row.planned)}`}><span style={{ width: `${row.progress}%` }} /></div><div className="budget-row-foot"><span>{row.planned === null ? "Budget not set" : row.remaining === "0" ? "Fully used" : `${formatIDR(row.remaining!)} remaining`}</span>{row.planned !== null && <span>{row.progress}% used</span>}</div></div>;
-}
-
 function SpendingPanel({ data }: { data: Snapshot }) {
   const [category, setCategory] = useState<string | null>(null);
   return <section className="panel"><PanelHeading title="Where your money went" subtitle="Net spending by category · IDR" /><div className="spending-composition"><SpendingChart data={data.breakdown} total={data.spending} />
     <table className="w-full" aria-label="Exact spending breakdown"><thead className="sr-only"><tr><th>Color</th><th>Category</th><th>Net spending IDR</th><th>Share</th></tr></thead><tbody>{data.breakdown.map((item) => <tr className="breakdown-row" key={item.name}><td><span className="swatch block" style={{ background: item.color }} aria-hidden="true" /></td><th scope="row" className="font-normal"><button className="breakdown-name" onClick={() => setCategory(item.name)}>{item.name}</button></th><td className="money">{formatIDR(item.amount)}</td><td className="muted text-right">{item.share}</td></tr>)}</tbody></table></div>
     <Dialog open={category !== null} onOpenChange={(open) => { if (!open) setCategory(null); }}><DialogContent className="sm:max-w-[650px]"><DialogHeader><DialogTitle>{category} transactions</DialogTitle><DialogDescription>Sample records supporting this category. Refunds reduce spending.</DialogDescription></DialogHeader><TransactionTable entries={data.entries.filter((entry) => entry.group === category && (entry.type === "Expense" || entry.type === "Refund"))} /></DialogContent></Dialog>
   </section>;
-}
-
-function BudgetPreview({ data }: { data: Snapshot }) {
-  return <section className="panel"><PanelHeading title="A plan with room to live" subtitle="Your monthly budget" href="/budgets" action="View plan" /><div className="budget-intro"><span className="small muted">Remaining in planned categories</span><span className="money">{formatIDR(data.remaining)}</span><span className="small muted">of {formatIDR(data.budget)} planned</span></div>{data.budgets.slice(0,3).map((row) => <BudgetRow row={row} key={row.name} />)}<p className="insight"><CircleHelp size={16} aria-hidden="true" /><span>Budget remaining is a plan comparison, not guaranteed spendable cash.</span></p></section>;
-}
-
-function GoalIcon({ icon }: { icon: string }) { const Icon = icon === "plane" ? Plane : icon === "home" ? Home : ShieldCheck; return <div className="goal-icon"><Icon size={20} aria-hidden="true" /></div>; }
-
-function GoalPreview() {
-  const { workspace } = usePrototype();
-  return <section className="panel goal-preview"><PanelHeading title="For the things ahead" subtitle="Current savings reservations · Sample data" href="/goals" action="View goals" /><div className="goal-preview-inner">{goals[workspace].map((goal) => <div className="goal-preview-item" key={goal.category}><GoalIcon icon={goal.icon} /><div className="goal-preview-copy"><h3>{goal.category}</h3><p className="small muted"><span className="money">{formatIDR(goal.reserved)}</span> of <span className="money">{formatIDR(goal.target)}</span></p><div className="budget-track" role="progressbar" aria-label={goal.category} aria-valuenow={goal.progress} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${goal.progress}%` }} /></div><span className="small muted">{goal.progress}% reserved</span></div></div>)}</div></section>;
 }
 
 function EntryDetails({ entry }: { entry: Entry }) {
@@ -73,7 +57,7 @@ function SessionEntries() {
 
 export function OverviewScreen() {
   const { snapshot } = usePrototype();
-  return <><PageHeading title="Your month, in focus." description="A little perspective on your everyday finances." /><SessionEntries /><ContentState>{snapshot && <><Summary data={snapshot} /><div className="dashboard-grid"><SpendingPanel data={snapshot} /><BudgetPreview data={snapshot} /></div><MonthlyTrend /><section className="panel transaction-panel"><PanelHeading title="The latest in your ledger" subtitle="Recent sample transactions" href="/transactions" action="View all" /><TransactionTable entries={snapshot.entries.slice(0,4)} /><div className="table-footer">Income, refunds and transfers are labeled separately.</div></section><GoalPreview /></>}</ContentState></>;
+  return <><PageHeading title="Your month, in focus." description="A little perspective on your everyday finances." /><SessionEntries /><ContentState>{snapshot && <><Summary data={snapshot} /><div className="dashboard-grid"><SpendingPanel data={snapshot} /></div><section className="panel transaction-panel"><PanelHeading title="The latest in your ledger" subtitle="Recent sample transactions" href="/transactions" action="View all" /><TransactionTable entries={snapshot.entries.slice(0,4)} /><div className="table-footer">Income, refunds and transfers are labeled separately.</div></section></>}</ContentState></>;
 }
 
 export function TransactionsScreen() {
@@ -82,16 +66,6 @@ export function TransactionsScreen() {
   const [type, setType] = useState("All types");
   const entries = (snapshot?.entries ?? []).filter((entry) => entry.description.toLowerCase().includes(search.toLowerCase()) && (type === "All types" || entry.type === type));
   return <><PageHeading title="Transactions" description="The details behind your everyday money." /><SessionEntries /><ContentState><div className="search-row"><div className="search-field"><Search size={18} aria-hidden="true" /><label htmlFor="transaction-search" className="sr-only">Search sample transactions</label><Input id="transaction-search" placeholder="Search transactions" value={search} onChange={(event) => setSearch(event.target.value)} /></div><label className="sr-only" htmlFor="transaction-type-filter">Transaction type</label><select id="transaction-type-filter" value={type} onChange={(event) => setType(event.target.value)}>{["All types", "Expense", "Income", "Refund", "Transfer", "Correction"].map((value) => <option key={value}>{value}</option>)}</select>{(search || type !== "All types") && <Button variant="outline" onClick={() => { setSearch(""); setType("All types"); }}>Clear filters</Button>}</div><p className="small muted mb-4" role="status">{entries.length} sample transactions · Select a description for details</p><section className="panel transaction-panel"><TransactionTable entries={entries} /></section></ContentState></>;
-}
-
-export function BudgetsScreen() {
-  const { snapshot, month } = usePrototype();
-  return <><PageHeading title="A plan for the month." description="Give your money a direction, with room for real life." add={false} /><ContentState>{snapshot && <><section className="summary-strip"><div className="summary-item"><p className="summary-label">Total planned</p><p className="summary-value money">{formatIDR(snapshot.budget)}</p></div><div className="summary-item"><p className="summary-label">Net spending</p><p className="summary-value money">{formatIDR(snapshot.spending)}</p></div><div className="summary-item"><p className="summary-label">Budget remaining</p><p className="summary-value positive money">{formatIDR(snapshot.remaining)}</p></div></section><section className="panel"><PanelHeading title="Your category plans" subtitle={`${monthLabel(month)} · Authored sample plan`} /><div className="page-grid">{snapshot.budgets.map((row) => <div className="border-b pb-6" key={row.name}><BudgetRow row={row} /></div>)}</div><p className="notice"><Info size={18} aria-hidden="true" /><span>Snapshot only. No budget editing or automatic rollover. Unbudgeted sample spending: {formatIDR("0")}. Remaining is not guaranteed spendable cash.</span></p></section></>}</ContentState></>;
-}
-
-export function GoalsScreen() {
-  const { workspace, setPreview } = usePrototype();
-  return <><PageHeading title="Make room for what matters." description="Small intentions. Something to look forward to." monthly={false} add={false} /><ContentState requireSnapshot={false} empty={<EmptyState heading="h2" illustration="goals" title="No sample savings goals" description="Goals earmark funds for the things ahead. Explore the sample goals when ready." action={<Button variant="outline" onClick={() => setPreview("ready")}>View sample goals</Button>} />}><p className="small muted mb-6">Current reservations as of 5 November 2026 · Sample data, independent of report month</p><div className="page-grid">{goals[workspace].map((goal) => <section className="panel goal-card" key={goal.category}><GoalIcon icon={goal.icon} /><p className="small muted">{goal.category}</p><h2>{goal.name}</h2><p className="goal-amount money">{formatIDR(goal.reserved)}</p><p className="small muted">reserved toward {formatIDR(goal.target)}</p><div className="budget-track" role="progressbar" aria-label={goal.category} aria-valuenow={goal.progress} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${goal.progress}%` }} /></div><div className="budget-row-foot"><span>{goal.progress}% reserved</span><span>{goal.deadline}</span></div><div className="insight"><Wallet size={16} aria-hidden="true" /><span>Reserved against {goal.account}. No money moved.</span></div></section>)}</div><p className="notice"><Info size={18} aria-hidden="true" /><span>Goals are earmarked reservations, not expenses or bank-locked funds. This overview does not allocate or release real money.</span></p></ContentState></>;
 }
 
 export function AccountsScreen() {

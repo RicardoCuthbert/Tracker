@@ -45,7 +45,7 @@ const signupBody = await signup.text();
 assert.match(signupBody,/Create your account/); assert.match(signupBody,/autocomplete="new-password"/i);
 assert.equal(/<button\b[^>]*\sdisabled(?:[=\s>])[^>]*>Continue with Google/.test(body),!config);
 // Production closes the prototype screens: they redirect into the guarded live app.
-for (const path of ['/budgets','/goals','/settings']) {
+for (const path of ['/budgets','/settings']) {
   const response = await request(path);
   if (response.status === 307) assert.equal(response.headers.get('location'),'/workspaces');
   else {
@@ -54,6 +54,8 @@ for (const path of ['/budgets','/goals','/settings']) {
     assert.doesNotMatch(html,/mock-note|Preview with sample data/);
   }
 }
+// G5: the goals sample is deleted now that /w/<id>/goals is live.
+assert.equal((await request('/goals')).status,404);
 for (const path of ['/auth/ready','/auth/reset','/workspaces','/w/00000000-0000-4000-8000-000000000000']) {
   const response = await request(path);
   if (response.status === 307) assert.match(response.headers.get('location'),/^\/sign-in/);

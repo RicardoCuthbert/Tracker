@@ -25,6 +25,29 @@ kept on later saves (account and category), and archiving an account needs a bal
 Tests: `tests/db/transaction-reads.test.mjs`. Hosted application is a manual owner step; apply it before deploying
 code that calls the new RPCs.
 
+2026-12-15 budgets: migration **007** (`supabase/migrations/2026121500007_clear_budget.sql`, additive) adds
+`clear_budget(w,op,budget,expected_version)`: R24 unset is an absent row, so clearing a plan deletes the
+`monthly_budgets` row after an idempotency/revision check; the last plan stays in the audit before-value. Plans of
+archived categories are read-only (23514, matching `save_financial_record`). No money moves and no transaction or
+report history changes. 21 public RPCs. Tests: `tests/db/budgets.test.mjs`. Hosted application is a manual owner
+step; apply it before deploying code that offers "Clear plan".
+
+2026-12-16 refunds and history: migration **008** (`supabase/migrations/2026121600008_refunds_history.sql`, additive,
+read-only) adds `read_refundable(w,expense)` (exact amount, refunded, remaining for one expense; `save_transaction`
+still enforces the cumulative cap) and `read_record_history(w,entity,item,after_id)` (one record's audit events,
+oldest first, 50 per page). Both refuse non-members and the shared workspace (42501). Writes are unchanged: refunds
+and reconcile corrections use `save_transaction`. 23 public RPCs. Tests: `tests/db/refunds-history.test.mjs`. Apply
+on hosted before deploying code that offers "Record refund" or "Show history".
+
+2026-12-17 goals: migration **009** (`supabase/migrations/2026121700009_goal_archive.sql`) replaces two functions
+and changes no table or row. `save_financial_record`'s goal branch gets the N1 fix the account/category branches got
+in 006: an omitted `archived` keeps the stored state and `archived_at` is set only on active→archived. `read_workspace`
+goals also list `pools`: `[{account_id,reserved}]`, the outstanding reservation per account (only > 0), so releases
+and underfunding name real accounts. Signatures and grants are unchanged (23 public RPCs). Tests:
+`tests/db/goals.test.mjs` (DOMAIN_RULES fixture: cash Rp2.760.000, unreserved Rp2.660.000, report unchanged by a
+reservation; reserve/release caps; shortfall after a later expense; atomic archive release). Apply on hosted before
+deploying the Goals page.
+
 2026-11-07 Auth/workspace change: migration **004** supersedes the allowlist,
 global singleton and literal two-member rules described historically below.
 `ledger.allowed()` now requires a verified Auth identity. A protected Auth trigger
@@ -44,6 +67,9 @@ No existing migrations were edited. [Setup, tests and limitations](AUTH_WORKSPAC
 User authorized this database/security-test slice and Google sign-in. No remote resources/data changed. Financial screens remain the sample-data prototype.
 
 ## Migrations and access
+
+Backup, restore drill, the migration 006 rollback (`supabase/rollback/`) and the staging/production split:
+[OPERATIONS.md](OPERATIONS.md). Rollback files are owner-run only and never live in `supabase/migrations/`.
 
 Apply `202611060001_schema.sql` then `202611060002_operations.sql` through the Supabase migration workflow after reviewing the target environment. They create schema/RLS/constraints and authenticated RPCs respectively. Both are transactional, additive initial migrations. Neither resets a database. Once deployed, fixes require a new migration rather than editing an applied file.
 
@@ -95,7 +121,7 @@ Call through the user's cookie-bound `supabase.rpc(name, args)` client.
 | void_transaction | `w`, `op`, `item`, `expected_version`, `reason` |
 | allocate_goal | `w`, `op`, `goal`, `account`, `direction` reserve/release, `amount` string |
 | archive_goal | `w`, `op`, `goal`, `expected_version`, `release_reservations` boolean |
-| read_workspace | `w`; accounts/current balances/reservations/shortfalls, categories, budgets, goals, members |
+| read_workspace | `w`; accounts/current balances/reservations/shortfalls, categories, budgets, goals (with `reserved` and, from 009, per-account `pools`), members |
 | read_transactions | `w`, inclusive `from_date`, exclusive `until_date`; optional paired `after_date`/`after_id`; `page_size` 1–200 (default 100); date/ID order; includes void history |
 | monthly_report | `w`, `month_start`; exact income/gross/refund/net/cash/reconciliation and category budgets; future closing cash unavailable |
 | read_audit | `w`, optional `after_id`; 100-row ascending-ID pages |
@@ -103,6 +129,9 @@ Call through the user's cookie-bound `supabase.rpc(name, args)` client.
 | read_workspace_overview (proposed 003) | `w`, `month_start`; authorized workspace snapshot, report and first 50 transactions in one STABLE statement snapshot |
 | read_transaction_page (006) | `w`, `from_date`, `until_date`, optional `cursor` `{economic_date,created_at,id}` (all or none), `page_size` 1–200 (default 50), `filters` `{account_id,category_id,kind,q}`; newest first (date, created_at, id desc); account matches either posting side; category is effective (refunds follow); `q` literal case-insensitive description substring ≤100; with `account_id` each row has exact `running_balance`; shared workspace 42501; malformed input 22023 |
 | read_workspace_overview_v2 (006) | Same as `read_workspace_overview`, embedded list from `read_transaction_page` (newest first) |
+| read_refundable (008) | `w`, `expense`; `{id,workspace_id,amount,economic_date,voided,refunded,remaining}` exact strings; not an expense 22023; non-member/shared 42501 |
+| read_record_history (008) | `w`, `entity`, `item`, `after_id` ≥ 0 (default 0); up to 50 audit events `{id,actor_id,entity,entity_id,before_value,after_value,created_at}` with id > `after_id`, oldest first; another workspace's record returns `[]`; non-member/shared 42501 |
+| clear_budget (007) | `w`, `op`, `budget`, `expected_version`; removes one monthly plan (back to unset); stale/missing 40001; archived category 23514; shared 42501; returns the plan with `amount` null and next version |
 
 Master saves replace all editable fields. Updates require `id` and the expected revision. Account: name/kind/opening_date/opening_balance/archived. Category: name/kind/archived. Budget: category_id/month/amount. Goal: name/target_amount/deadline/archived. Omitted archive flags mean active (since 006: omitted keeps the stored flag for accounts and categories); omitted deadline means none. Category kind is immutable. Caller metadata cannot override workspace, creator, system marker, timestamps or revisions.
 

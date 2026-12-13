@@ -11,7 +11,9 @@ from unnest(array[
   'public.allocate_goal(uuid,uuid,uuid,uuid,text,text)', 'public.archive_goal(uuid,uuid,uuid,integer,boolean)',
   'public.read_audit(uuid,bigint)', 'public.list_workspace_invitations()',
   'public.save_split_income(uuid,uuid,jsonb)', 'public.read_shared_view(uuid,date)',
-  'public.read_transaction_page(uuid,date,date,jsonb,integer,jsonb)', 'public.read_workspace_overview_v2(uuid,date)'
+  'public.read_transaction_page(uuid,date,date,jsonb,integer,jsonb)', 'public.read_workspace_overview_v2(uuid,date)',
+  'public.clear_budget(uuid,uuid,uuid,integer)', 'public.read_refundable(uuid,uuid)',
+  'public.read_record_history(uuid,text,uuid,bigint)'
 ]) expected(signature);
 
 select p.proname,p.proargnames,pg_get_function_identity_arguments(p.oid) as argument_types,
@@ -23,7 +25,7 @@ where n.nspname='public' and p.proname in (
   'ensure_personal_workspace','create_shared_workspace','invite_member','accept_invite','list_workspaces',
   'read_workspace','read_workspace_overview','read_transactions','monthly_report','save_financial_record','save_transaction',
   'void_transaction','allocate_goal','archive_goal','read_audit','list_workspace_invitations','save_split_income','read_shared_view',
-  'read_transaction_page','read_workspace_overview_v2') order by p.proname;
+  'read_transaction_page','read_workspace_overview_v2','clear_budget','read_refundable','read_record_history') order by p.proname;
 
 -- Migration 004 markers: all three true means 004 is applied.
 select to_regprocedure('public.list_workspace_invitations()') is not null as has_invitation_inbox,
@@ -43,6 +45,23 @@ select to_regprocedure('public.read_transaction_page(uuid,date,date,jsonb,intege
   coalesce(position('Archive needs a zero balance' in pg_get_functiondef(to_regprocedure('public.save_financial_record(uuid,uuid,text,jsonb,integer)')))>0,false) as has_archive_rule,
   coalesce(not has_function_privilege('anon',to_regprocedure('public.read_transaction_page(uuid,date,date,jsonb,integer,jsonb)'),'EXECUTE')
     and has_function_privilege('authenticated',to_regprocedure('public.read_transaction_page(uuid,date,date,jsonb,integer,jsonb)'),'EXECUTE'),false) as page_grants_ok;
+
+-- Migration 007 marker: both true means 007 is applied (clear a monthly plan back to unset).
+select to_regprocedure('public.clear_budget(uuid,uuid,uuid,integer)') is not null as has_clear_budget,
+  coalesce(not has_function_privilege('anon',to_regprocedure('public.clear_budget(uuid,uuid,uuid,integer)'),'EXECUTE')
+    and has_function_privilege('authenticated',to_regprocedure('public.clear_budget(uuid,uuid,uuid,integer)'),'EXECUTE'),false) as clear_budget_grants_ok;
+
+-- Migration 008 marker: all true means 008 is applied (refund room, one record's history).
+select to_regprocedure('public.read_refundable(uuid,uuid)') is not null as has_read_refundable,
+  to_regprocedure('public.read_record_history(uuid,text,uuid,bigint)') is not null as has_read_record_history,
+  coalesce(not has_function_privilege('anon',to_regprocedure('public.read_refundable(uuid,uuid)'),'EXECUTE')
+    and not has_function_privilege('anon',to_regprocedure('public.read_record_history(uuid,text,uuid,bigint)'),'EXECUTE')
+    and has_function_privilege('authenticated',to_regprocedure('public.read_refundable(uuid,uuid)'),'EXECUTE')
+    and has_function_privilege('authenticated',to_regprocedure('public.read_record_history(uuid,text,uuid,bigint)'),'EXECUTE'),false) as refund_history_grants_ok;
+
+-- Migration 009 marker: both true means 009 is applied (goal N1 fix, goal pools in read_workspace).
+select position($m$then g.archived_at$m$ in pg_get_functiondef('public.save_financial_record(uuid,uuid,text,jsonb,integer)'::regprocedure))>0 as goal_archive_kept,
+  position($m$'pools'$m$ in pg_get_functiondef('public.read_workspace(uuid)'::regprocedure))>0 as has_goal_pools;
 
 select tablename,rowsecurity from pg_tables where schemaname='ledger' order by tablename;
 select tablename,policyname,roles,cmd,qual,with_check from pg_policies where schemaname='ledger' order by tablename,policyname;

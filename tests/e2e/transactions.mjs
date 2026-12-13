@@ -6,7 +6,7 @@ import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
-import { jakartaDate } from '../../src/lib/prototype.ts';
+import { formatIDR, jakartaDate } from '../../src/lib/prototype.ts';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
 const db = new PGlite();
@@ -399,6 +399,227 @@ try {
   await page.getByRole('heading', { name: 'Transactions', exact: true }).waitFor();
   assert.equal(await page.getByRole('searchbox', { name: 'Search notes' }).inputValue(), '', 'Signing back in starts without the old search');
   assert.equal(await page.getByRole('button', { name: 'Clear search', exact: true }).count(), 0);
+  // Demo Day step 5: plan Makan Rp2.000.000; spent and remaining are exact and labelled as a plan, not guaranteed cash.
+  const makan = await rpcAs(users[0], 'save_financial_record', [w, randomUUID(), 'category', JSON.stringify({ name: 'Makan', kind: 'expense' }), 0]);
+  await page.goto(`${origin}/w/${w}/budgets?month=${month}`);
+  await page.getByRole('heading', { name: 'Budgets', exact: true }).waitFor();
+  const row = name => page.locator('.budget-row').filter({ has: page.locator('.category-name', { hasText: new RegExp(`^${name}`) }) });
+  assert.match(await row('Makan').innerText(), /Unset[\s\S]*No plan/, 'An unset plan reads Unset, not Rp0');
+  await page.getByRole('button', { name: 'Set plan for Makan', exact: true }).click();
+  await page.getByLabel('Monthly plan', { exact: true }).fill('2.000.000'); await save(/Plan saved/);
+  await page.getByRole('button', { name: 'Edit plan for Makan', exact: true }).waitFor();
+  assert.match(await row('Makan').innerText(), /Rp0 of Rp2\.000\.000[\s\S]*Rp2\.000\.000 left in plan/);
+  await rpcAs(users[0], 'save_transaction', [w, randomUUID(), JSON.stringify({ kind: 'expense', amount: '2150000', account_id: seed.postings[0].account_id,
+    category_id: makan.id, economic_date: today, description: 'Makan sebulan' }), 0]);
+  await page.reload();
+  assert.match(await row('Makan').innerText(), /Rp2\.150\.000 of Rp2\.000\.000[\s\S]*Over plan by Rp150\.000/, 'Over budget is stated in text');
+  await page.getByText(/Not guaranteed cash/).first().waitFor();
+  await page.goto(`${origin}/w/${w}?month=${month}`);
+  assert.match(await page.locator('.budget-glance').innerText(), /Budgets[\s\S]*not guaranteed cash[\s\S]*Over plan by Rp150\.000/);
+  // A plan edited elsewhere conflicts instead of being overwritten; Rp0 is a real plan; clearing returns to unset.
+  await page.goto(`${origin}/w/${w}/budgets?month=${month}`);
+  await page.getByRole('button', { name: 'Edit plan for Makan', exact: true }).click();
+  const stale = (await rpcAs(users[0], 'read_workspace', [w])).budgets.find(b => b.category_id === makan.id);
+  await rpcAs(users[0], 'save_financial_record', [w, randomUUID(), 'budget', JSON.stringify({ id: stale.id, category_id: makan.id, month: `${month}-01`, amount: '2100000' }), 1]);
+  await page.getByLabel('Monthly plan', { exact: true }).fill('2.500.000');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('link', { name: 'Reload and compare' }).click();
+  assert.match(await row('Makan').innerText(), /of Rp2\.100\.000[\s\S]*Over plan by Rp50\.000/);
+  await page.getByRole('button', { name: 'Set plan for Uncategorized', exact: true }).click();
+  await page.getByLabel('Monthly plan', { exact: true }).fill('0'); await save(/Plan saved/);
+  await page.getByRole('button', { name: 'Edit plan for Uncategorized', exact: true }).waitFor();
+  assert.doesNotMatch(await row('Uncategorized').innerText(), /Unset|No plan/, 'Rp0 is a plan, not unset');
+  await page.getByRole('button', { name: 'Edit plan for Uncategorized', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Clear plan', exact: true }).click();
+  await closesWithToast(() => page.getByRole('dialog').last().getByRole('button', { name: 'Clear plan', exact: true }).click(), /Plan cleared/);
+  await page.getByRole('button', { name: 'Set plan for Uncategorized', exact: true }).waitFor();
+  assert.match(await row('Uncategorized').innerText(), /Unset[\s\S]*No plan/);
+  // Demo Day step 6: six months of income vs net spending with an exact table; empty months say so instead of Rp0.
+  const trend = page.locator('.trend-table tbody tr');
+  assert.equal(await trend.count(), 6);
+  const thisMonth = await rpcAs(users[0], 'monthly_report', [w, `${month}-01`]);
+  assert.equal(await trend.last().locator('td').first().innerText(), formatIDR(thisMonth.income));
+  assert.equal(await trend.last().locator('td').last().innerText(), formatIDR(thisMonth.net_spending));
+  for (const text of (await trend.allInnerTexts()).slice(0, 5)) assert.match(text, /No entries\s+No entries/);
+  await page.getByRole('img', { name: /Monthly income and net spending/ }).waitFor();
+  // The exact table may scroll inside its own container (data-table reflow exception); nothing else may be wider than the page.
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'Budgets page has no sideways scroll at 320px');
+  const wide = await page.evaluate(() => [...document.querySelectorAll('body *')].filter(e => !e.closest('.trend-table-scroll, [data-sonner-toaster]') && e.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5)
+    .map(e => `${e.tagName}.${e.className}`.slice(0, 80)).slice(0, 5));
+  assert.deepEqual(wide, [], 'Budgets reflow at 320px');
+  assert.equal(await page.getByRole('navigation', { name: 'Mobile navigation', exact: true }).getByRole('link').evaluateAll(links => links.every(a => a.scrollWidth <= a.clientWidth)), true,
+    'Mobile tab labels fit without overlapping at 320px');
+  assert.match(await page.locator('.summary-hero').innerText(), /Over plan by\s+Rp50\.000/);
+  await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running'));
+  await page.screenshot({ path: 'test-results/budgets-320.png', fullPage: true });
+  // An archived category keeps its plan read-only; the shared monitor has no budgets page.
+  await rpcAs(users[0], 'save_financial_record', [w, randomUUID(), 'category', JSON.stringify({ id: makan.id, name: 'Makan', kind: 'expense', archived: true }), 1]);
+  await page.reload();
+  assert.match(await row('Makan').innerText(), /Archived[\s\S]*Over plan by Rp50\.000[\s\S]*Read-only/);
+  assert.equal(await page.getByRole('button', { name: /plan for Makan/ }).count(), 0);
+  await page.goto(`${origin}/w/${shared}/budgets?month=${month}`);
+  await page.waitForURL(`${origin}/w/${shared}?month=${month}`);
+  // C3: a refund against one expense is capped by what is left, lowers net spending and is not income.
+  const cash = seed.postings[0].account_id;
+  const shoes = await rpcAs(users[0], 'save_transaction', [w, randomUUID(), JSON.stringify({ kind: 'expense', amount: '300000', account_id: cash, economic_date: today, description: 'Sepatu' }), 0]);
+  const reportBefore = await rpcAs(users[0], 'monthly_report', [w, `${month}-01`]);
+  await page.goto(`${origin}/w/${w}/transactions?month=${month}`);
+  await page.getByRole('button', { name: /^Edit Sepatu, / }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Record refund', exact: true }).click();
+  await page.getByRole('dialog').getByText('Up to Rp300.000 left to refund (Rp0 of Rp300.000 refunded so far).', { exact: true }).waitFor();
+  await page.getByLabel('Refund amount', { exact: true }).fill('400.000');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save refund', exact: true }).click();
+  await page.getByRole('dialog').getByText(/can’t be more than what’s left to refund/).waitFor();
+  await page.getByLabel('Refund amount', { exact: true }).fill('100.000');
+  await closesWithToast(() => page.getByRole('dialog').getByRole('button', { name: 'Save refund', exact: true }).click(), /Refund saved/);
+  const reportAfter = await rpcAs(users[0], 'monthly_report', [w, `${month}-01`]);
+  assert.equal(reportAfter.income, reportBefore.income, 'A refund is not income');
+  assert.equal(BigInt(reportAfter.net_spending), BigInt(reportBefore.net_spending) - 100000n, 'A refund lowers net spending exactly');
+  await page.getByRole('button', { name: /^Remove Uncategorized, \+Rp100\.000, / }).waitFor();
+  // D11: the edit dialog shows who changed what and when, in sentences.
+  await rpcAs(users[0], 'save_transaction', [w, randomUUID(), JSON.stringify({ id: shoes.id, kind: 'expense', amount: '320000', account_id: cash, economic_date: today, description: 'Sepatu' }), 1]);
+  await page.reload();
+  await page.getByRole('button', { name: /^Edit Sepatu, / }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Show history', exact: true }).click();
+  const historyText = await page.getByRole('dialog').locator('.record-history ol').innerText();
+  assert.match(historyText, /You · \d{1,2} \w{3} \d{4}, \d{2}:\d{2} WIB[\s\S]*Added expense Rp300\.000[\s\S]*Amount Rp300\.000 → Rp320\.000/);
+  assert.doesNotMatch(historyText, /[{}]|fixture\.invalid|[0-9a-f]{8}-[0-9a-f]{4}-/, 'No raw JSON, emails or IDs');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+  // C5: reconcile records the exact signed difference as a correction dated today; a match records nothing.
+  const balanceOf = async () => (await rpcAs(users[0], 'read_workspace', [w])).accounts.find(a => a.id === cash).balance;
+  const recorded = BigInt(await balanceOf());
+  const reportUncorrected = await rpcAs(users[0], 'monthly_report', [w, `${month}-01`]);
+  await page.goto(`${origin}/w/${w}/accounts`);
+  await page.getByRole('button', { name: /^Fixture Cash, .*Edit account$/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Reconcile', exact: true }).click();
+  await page.getByLabel('Real balance', { exact: true }).fill(recorded.toString());
+  await page.getByRole('dialog').getByText('It matches the recorded balance. Nothing to record.', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('dialog').getByRole('button', { name: 'Record correction', exact: true }).isDisabled(), true, 'Zero difference records nothing');
+  await page.getByLabel('Real balance', { exact: true }).fill((recorded - 12345n).toString());
+  await page.getByRole('dialog').getByText(/^Difference −Rp12\.345\. Recorded as a correction dated today/).waitFor();
+  await page.getByLabel('Reason', { exact: true }).fill('Bank fee');
+  await closesWithToast(() => page.getByRole('dialog').getByRole('button', { name: 'Record correction', exact: true }).click(), /Balance reconciled/);
+  assert.equal(BigInt(await balanceOf()), recorded - 12345n);
+  const reportCorrected = await rpcAs(users[0], 'monthly_report', [w, `${month}-01`]);
+  assert.deepEqual([reportCorrected.income, reportCorrected.net_spending], [reportUncorrected.income, reportUncorrected.net_spending], 'A correction is neither income nor spending');
+  // M08: a goal sets money aside without spending; reserve and release are capped; a later expense shows underfunding; archive releases.
+  await page.setViewportSize({ width: 320, height: 800 });
+  const tabungan = await rpcAs(users[0], 'save_financial_record', [w, randomUUID(), 'account', JSON.stringify({ name: 'Tabungan', kind: 'savings', opening_date: today, opening_balance: '200000' }), 0]);
+  const reportNoGoal = await rpcAs(users[0], 'monthly_report', [w, `${month}-01`]);
+  await page.goto(`${origin}/w/${w}/goals`);
+  await page.getByRole('heading', { name: 'No goals yet', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Add goal', exact: true }).click();
+  await page.getByLabel('Goal name', { exact: true }).fill('Dana darurat');
+  await page.getByLabel('Target', { exact: true }).fill('1.000.000');
+  await save(/Goal added/);
+  const goalRow = page.locator('.goal-row').filter({ hasText: 'Dana darurat' });
+  await page.getByRole('button', { name: 'Set aside for Dana darurat', exact: true }).click();
+  await page.getByLabel('Amount to set aside', { exact: true }).fill('250.000');
+  await page.getByRole('dialog').getByRole('radio', { name: 'Tabungan · Rp200.000 free', exact: true }).check();
+  await page.getByRole('dialog').getByRole('button', { name: 'Set aside', exact: true }).click();
+  await page.getByRole('dialog').getByText(/^Not enough unreserved money in this account/).waitFor();
+  await page.getByLabel('Amount to set aside', { exact: true }).fill('150.000');
+  await closesWithToast(() => page.getByRole('dialog').getByRole('button', { name: 'Set aside', exact: true }).click(), /Set aside/);
+  await goalRow.getByText('In Tabungan Rp150.000', { exact: true }).waitFor();
+  assert.match(await goalRow.innerText(), /Rp150\.000 of Rp1\.000\.000 · 15%[\s\S]*Rp850\.000 to go/);
+  const reportGoal = await rpcAs(users[0], 'monthly_report', [w, `${month}-01`]);
+  for (const key of ['income', 'gross_expenses', 'net_spending', 'closing_cash']) assert.equal(reportGoal[key], reportNoGoal[key], `Setting aside changes no ${key}`);
+  await page.getByRole('button', { name: 'Release from Dana darurat', exact: true }).click();
+  await page.getByLabel('Amount to release', { exact: true }).fill('200.000');
+  await page.getByRole('dialog').getByRole('button', { name: 'Release', exact: true }).click();
+  await page.getByRole('dialog').getByText('That’s more than this goal holds in this account.', { exact: true }).waitFor();
+  await page.getByLabel('Amount to release', { exact: true }).fill('50.000');
+  await closesWithToast(() => page.getByRole('dialog').getByRole('button', { name: 'Release', exact: true }).click(), /Released/);
+  await goalRow.getByText('In Tabungan Rp100.000', { exact: true }).waitFor();
+  // A later expense leaves less in the account than is set aside: underfunded, progress unchanged, nothing reassigned.
+  await rpcAs(users[0], 'save_transaction', [w, randomUUID(), JSON.stringify({ kind: 'expense', amount: '150000', account_id: tabungan.id, economic_date: today }), 0]);
+  await page.reload();
+  await page.getByText(/^Underfunded: Tabungan holds Rp50\.000 less than is set aside in it/).waitFor();
+  assert.match(await goalRow.innerText(), /Rp100\.000 of Rp1\.000\.000 · 10%[\s\S]*Underfunded: Tabungan holds less than is set aside/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'Goals reflow at 320px');
+  assert.equal(await page.getByRole('navigation', { name: 'Mobile navigation', exact: true }).getByRole('link').evaluateAll(links => links.every(a => a.scrollWidth <= a.clientWidth)), true,
+    'Mobile tab labels fit at 320px');
+  const mobileNav = page.getByRole('navigation', { name: 'Mobile navigation', exact: true });
+  assert.deepEqual(await mobileNav.getByRole('link').allInnerTexts(), ['Overview', 'Transactions', 'Budgets', 'Accounts']);
+  assert.equal(await mobileNav.getByRole('link', { name: 'Budgets', exact: true }).getAttribute('aria-current'), 'true', 'Goals live under the Budgets tab on phones');
+  const planTabs = page.getByRole('navigation', { name: 'Budgets and goals', exact: true });
+  assert.equal(await planTabs.getByRole('link', { name: 'Goals', exact: true }).getAttribute('aria-current'), 'page');
+  await planTabs.getByRole('link', { name: 'Budgets', exact: true }).click();
+  await page.getByRole('heading', { name: 'Budgets', exact: true }).waitFor();
+  await page.getByRole('navigation', { name: 'Budgets and goals', exact: true }).getByRole('link', { name: 'Goals', exact: true }).click();
+  await page.getByRole('heading', { name: 'Goals', exact: true, level: 1 }).waitFor();
+  await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running'));
+  await page.screenshot({ path: 'test-results/goals-320.png', fullPage: true });
+  // Archive releases everything in one step; renaming the archived goal keeps it archived (N1); restoring sets nothing aside.
+  await page.getByRole('button', { name: 'Dana darurat. Edit goal', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Archive goal', exact: true }).click();
+  await page.getByRole('dialog').getByText(/The Rp100\.000 set aside for it is released in the same step/).waitFor();
+  await closesWithToast(() => page.getByRole('dialog').last().getByRole('button', { name: 'Archive goal', exact: true }).click(), /Goal archived/);
+  await page.getByRole('heading', { name: 'Archived goals', exact: true }).waitFor();
+  assert.equal(await page.getByText(/^Underfunded:/).count(), 0, 'Releasing clears the shortfall');
+  await page.getByRole('button', { name: 'Dana darurat, archived. Edit goal', exact: true }).click();
+  await page.getByLabel('Goal name', { exact: true }).fill('Dana darurat lama');
+  await save(/Goal updated/);
+  await page.getByRole('button', { name: 'Dana darurat lama, archived. Edit goal', exact: true }).click();
+  await page.getByRole('dialog').getByRole('switch', { name: 'Archive this goal', exact: true }).uncheck();
+  await save(/Goal restored/);
+  await page.getByRole('button', { name: 'Set aside for Dana darurat lama', exact: true }).waitFor();
+  assert.match(await page.locator('.goal-row').filter({ hasText: 'Dana darurat lama' }).innerText(), /Rp0 of Rp1\.000\.000 · 0%/);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // D9: the CSV is the whole personal ledger with exact integer amounts, never cached, named only by date; others get nothing.
+  await page.goto(`${origin}/w/${w}/transactions?month=${month}`);
+  const exportUrl = await page.getByRole('link', { name: 'Export CSV', exact: true }).getAttribute('href');
+  const exported = await contexts[0].request.get(`${origin}${exportUrl}`, { maxRedirects: 0 });
+  assert.equal(exported.status(), 200);
+  assert.equal(exported.headers()['cache-control'], 'private, no-store');
+  assert.equal(exported.headers()['content-type'], 'text/csv; charset=utf-8');
+  assert.equal(exported.headers()['content-disposition'], `attachment; filename="finance-planner-transactions-${today}.csv"`);
+  const csv = (await exported.text()).replace(/^\uFEFF/, '');
+  const ledgerRows = (await rpcAs(users[0], 'read_transactions', [w, '0001-01-01', '9999-12-31', null, null, 200]));
+  assert.equal(csv.trimEnd().split('\r\n').length - 1, ledgerRows.length, 'One CSV row per transaction, removed ones included');
+  const csvLines = csv.split('\r\n');
+  assert.ok(csvLines.includes(`${today},Expense,150000,Tabungan,,Uncategorized,,Active`), 'An uncategorized expense exports its fallback category');
+  assert.ok(csvLines.some(l => /^\d{4}-\d{2}-\d{2},Correction,-12345,Fixture Cash,,,Bank fee,Active$/.test(l)), 'A signed correction stays exact');
+  assert.doesNotMatch(csv, /fixture\.invalid|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-/, 'No emails or IDs');
+  assert.equal((await contexts[1].request.get(`${origin}${exportUrl}`, { maxRedirects: 0 })).status(), 404, 'Another identity cannot export this workspace');
+  assert.equal((await contexts[0].request.get(`${origin}/w/${shared}/transactions/export`, { maxRedirects: 0 })).status(), 404, 'The shared monitor has no ledger export');
+  // E2: the dark theme follows the device setting; surfaces, amounts and chart hues resolve to the dark tokens.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto(`${origin}/w/${w}?month=${month}`);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(11, 22, 32)');
+  assert.equal(await page.locator('.summary-hero').evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(31, 59, 82)');
+  assert.equal(await page.locator('path.recharts-sector').first().evaluate(p => getComputedStyle(p).fill), 'rgb(79, 179, 236)', 'Chart slices take the dark hues');
+  assert.equal(await page.locator('.live-category-table .swatch').first().evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(79, 179, 236)', 'The exact table keys match');
+  await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running'));
+  await page.screenshot({ path: 'test-results/overview-dark.png', fullPage: true });
+  await page.goto(`${origin}/w/${w}/budgets?month=${month}`);
+  assert.equal(await page.locator('.recharts-line-curve').first().evaluate(p => getComputedStyle(p).stroke), 'rgb(95, 211, 154)', 'Trend income line takes the dark green');
+  await page.screenshot({ path: 'test-results/budgets-dark.png', fullPage: true });
+  await page.goto(`${origin}/w/${w}/goals`);
+  await page.screenshot({ path: 'test-results/goals-dark.png', fullPage: true });
+  await page.emulateMedia({ colorScheme: 'light' });
+  // D10: a new workspace walks through first account (today's balance) → starter categories → first expense, then the checklist goes.
+  const fresh = await contexts[1].newPage(); fresh.on('pageerror', e => errors.push(e.message));
+  const w1 = await rpcAs(users[1], 'ensure_personal_workspace');
+  await fresh.goto(`${origin}/w/${w1}`);
+  await fresh.getByRole('heading', { name: 'Get started', exact: true }).waitFor();
+  assert.match(await fresh.locator('.first-run-steps:visible').innerText(), /Add your first account · Next[\s\S]*Add categories · After step 1[\s\S]*Record your first expense · After step 2/);
+  await fresh.getByRole('button', { name: 'Add first account', exact: true }).click();
+  await fresh.getByLabel('Account name', { exact: true }).fill('Dompet');
+  assert.equal(await fresh.getByLabel('Opening date', { exact: true }).inputValue(), today, 'The first balance is today’s');
+  await fresh.getByLabel('Opening balance', { exact: false }).fill('500.000');
+  await fresh.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await fresh.getByRole('button', { name: 'Add starter categories', exact: true }).click();
+  await fresh.getByRole('button', { name: 'Add first expense', exact: true }).waitFor();
+  assert.deepEqual((await rpcAs(users[1], 'read_workspace', [w1])).categories.filter(c => !c.is_system).map(c => `${c.name}:${c.kind}`).sort(),
+    ['Bills:expense', 'Food:expense', 'Health:expense', 'Salary:income', 'Shopping:expense', 'Transport:expense']);
+  await fresh.getByRole('button', { name: 'Add first expense', exact: true }).click();
+  await fresh.getByLabel('Amount', { exact: true }).fill('25.000');
+  await fresh.getByRole('dialog').getByRole('radio', { name: 'Food', exact: true }).check();
+  await fresh.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await fresh.getByRole('heading', { name: 'Get started', exact: true }).waitFor({ state: 'detached' });
+  await fresh.locator('.summary-hero .hero-amount:visible').filter({ hasText: /^Rp475\.000$/ }).waitFor();
+  await fresh.close();
   await page.goto(`${origin}/w/${w}`);
   await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
   await page.getByLabel('Notes (optional)').fill('Draft belonging to the old identity');
@@ -412,13 +633,13 @@ try {
   assert.doesNotMatch(await page.locator('body').innerText(), /Draft belonging to the old identity/);
   const sample = await contexts[1].newPage(); sample.on('pageerror', e => errors.push(e.message));
   await sample.setViewportSize({ width: 375, height: 812 });
-  for (const route of ['/budgets', '/goals', '/settings']) {
+  for (const route of ['/budgets', '/settings']) {
     await sample.goto(`${origin}${route}`); await sample.bringToFront();
     await sample.waitForURL(`${origin}/workspaces`);
     assert.equal(await sample.locator('.mock-note').count(), 0, 'Production build never shows prototype sample balances');
   }
   assert.deepEqual(errors, []);
-  console.log('PASS local browser: id-ID Rp/dot input identical to display and caret editing, empty income category recovery/selection with retained draft, account/category creation, expense default, validation/draft, committed-lost retry across blur/access failure, concealed portals, conflict, income, transfer, edit/date/void, month empty state, 320px reflow, identity-change draft clearing, two isolated identities, private denial, read-only shared monitor with partner visibility toggle, account rename/archive (Rp0 rule) and category archive leaving pickers, account history with running balance, notes search kept out of URLs (cookie attributes, paging, month change, cleared on sign-out), and sample routes closed in production. Real SQL/RLS; fixture Auth adapter only.');
+  console.log('PASS local browser: id-ID Rp/dot input identical to display and caret editing, empty income category recovery/selection with retained draft, account/category creation, expense default, validation/draft, committed-lost retry across blur/access failure, concealed portals, conflict, income, transfer, edit/date/void, month empty state, 320px reflow, identity-change draft clearing, two isolated identities, private denial, read-only shared monitor with partner visibility toggle, account rename/archive (Rp0 rule) and category archive leaving pickers, account history with running balance, notes search kept out of URLs (cookie attributes, paging, month change, cleared on sign-out), budgets (set/conflict/Rp0/clear/over-plan text/archived read-only/overview summary), six-month income vs net spending table, capped refund lowering net spending, reconcile correction (exact, zero records nothing), transaction history in sentences, goals (set aside/release caps, report unchanged, underfunding, atomic archive release, archived rename keeps archive, restore, 320px), CSV export (exact amounts, no-store, date-only filename, other identity and shared refused), first run (account at today’s balance, starter categories, first expense, checklist gone), dark theme tokens and chart hues, and sample routes closed in production. Real SQL/RLS; fixture Auth adapter only.');
 } catch (error) {
   console.error(appOutput);
   for (const context of browser?.contexts() ?? []) for (const p of context.pages()) {

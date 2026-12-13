@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
-import { Search } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Download, Search } from 'lucide-react';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { EmptyState } from '@/components/brand/empty-state';
 import { monthLabel } from '@/lib/prototype';
@@ -23,6 +23,8 @@ export default async function TransactionsPage(request: WorkspaceParams) {
     <div className="page-heading enter">
       <div><h1>Transactions</h1><p>{monthLabel(range.month)} · {showingLabel(transactions.length)}, newest first</p></div>
       <div className="heading-actions"><MonthNav month={range.month} current={today.slice(0, 7)} path={path} />
+        {/* D9: every month and every removed entry, oldest first; the file name holds only today's date. */}
+        <a href={`${path}/export`} download className={buttonVariants({ variant: 'outline' })}><Download size={16} aria-hidden="true" />Export CSV</a>
         <FinancialDialog key={key('transaction')} {...formProps} operation="transaction" className="add-transaction" disabled={!accounts.some(a => !a.archived)} /></div>
     </div>
     {/* D4: posts to ./search, which keeps the typed text in a user-bound httpOnly cookie and redirects to a URL with only month and ID/type filters. */}

@@ -8,6 +8,7 @@ export type Database = {
       accept_invite: { Args: { invitation: string }; Returns: string };
       allocate_goal: { Args: { w: string; op: string; goal: string; account: string; direction: string; amount: string }; Returns: Json };
       archive_goal: { Args: { w: string; op: string; goal: string; expected_version: number; release_reservations: boolean }; Returns: Json };
+      clear_budget: { Args: { w: string; op: string; budget: string; expected_version: number }; Returns: Json };
       create_shared_workspace: { Args: Record<string, never>; Returns: string };
       ensure_personal_workspace: { Args: Record<string, never>; Returns: string };
       invite_member: { Args: { w: string; recipient: string }; Returns: string };
@@ -15,6 +16,8 @@ export type Database = {
       list_workspaces: { Args: Record<string, never>; Returns: Json };
       monthly_report: { Args: { w: string; month_start: string }; Returns: Json };
       read_audit: { Args: { w: string; after_id?: string }; Returns: Json };
+      read_record_history: { Args: { w: string; entity: string; item: string; after_id?: string }; Returns: Json };
+      read_refundable: { Args: { w: string; expense: string }; Returns: Json };
       read_shared_view: { Args: { w: string; month_start: string }; Returns: Json };
       read_transaction_page: { Args: { w: string; from_date: string; until_date: string; cursor?: Json; page_size?: number; filters?: Json }; Returns: Json };
       read_transactions: { Args: { w: string; from_date: string; until_date: string; after_date?: string; after_id?: string; page_size?: number }; Returns: Json };

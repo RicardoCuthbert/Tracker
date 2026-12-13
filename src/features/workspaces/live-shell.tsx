@@ -1,9 +1,9 @@
 import { BrandLogo } from '@/components/brand/brand-logo';
-import { ArrowDownUp, ChevronDown, LayoutDashboard, LockKeyhole, Users, Wallet } from 'lucide-react';
+import { ArrowDownUp, ChevronDown, LayoutDashboard, LockKeyhole, PiggyBank, Target, Users, Wallet } from 'lucide-react';
 import type { Workspace } from '@/lib/supabase/finance';
 import { AccountMenu } from './account-menu';
 
-export type LiveSection = 'overview' | 'transactions' | 'accounts';
+export type LiveSection = 'overview' | 'transactions' | 'budgets' | 'goals' | 'accounts';
 
 export function LiveShell({ workspace, email, current, month, children }: {
   workspace: Workspace; email?: string; current: LiveSection; month?: string; children: React.ReactNode;
@@ -13,6 +13,8 @@ export function LiveShell({ workspace, email, current, month, children }: {
   const all = [
     { id: 'overview', href: `/w/${workspace.id}${query}`, label: 'Overview', icon: LayoutDashboard },
     { id: 'transactions', href: `/w/${workspace.id}/transactions${query}`, label: 'Transactions', icon: ArrowDownUp },
+    { id: 'budgets', href: `/w/${workspace.id}/budgets${query}`, label: 'Budgets', icon: PiggyBank },
+    { id: 'goals', href: `/w/${workspace.id}/goals`, label: 'Goals', icon: Target },
     { id: 'accounts', href: `/w/${workspace.id}/accounts`, label: 'Accounts', icon: Wallet },
   ] as const;
   // The shared workspace is a read-only monitor: its overview is the only page.
@@ -37,8 +39,15 @@ export function LiveShell({ workspace, email, current, month, children }: {
         </div>
         <AccountMenu email={email} />
       </header>
-      <main id="main-content" className="content" tabIndex={-1}>{children}</main>
+      <main id="main-content" className="content" tabIndex={-1}>
+        {/* Phones keep four tabs; Goals sits under the Budgets tab with this switch. */}
+        {(current === 'budgets' || current === 'goals') && <nav className="plan-tabs" aria-label="Budgets and goals">
+          {all.filter(s => s.id === 'budgets' || s.id === 'goals').map(({ id, href, label }) => <a key={id} href={href} aria-current={current === id ? 'page' : undefined}>{label}</a>)}</nav>}
+        {children}</main>
     </div>
-    <nav className="mobile-nav" aria-label="Mobile navigation">{sections.map(({ id, href, label, icon: SectionIcon }) => <a key={id} href={href} aria-current={current === id ? 'page' : undefined}><SectionIcon size={20} aria-hidden="true" />{label}</a>)}<a href="/workspaces"><Users size={20} aria-hidden="true" />Workspaces</a></nav>
+    {/* Four tabs fit 320px; the topbar chip and account menu switch workspaces, so only the one-page shared monitor keeps a Workspaces tab. */}
+    <nav className="mobile-nav" aria-label="Mobile navigation">{sections.filter(s => s.id !== 'goals').map(({ id, href, label, icon: SectionIcon }) => <a key={id} href={href}
+      aria-current={current === id ? 'page' : id === 'budgets' && current === 'goals' ? 'true' : undefined}><SectionIcon size={20} aria-hidden="true" />{label}</a>)}
+      {workspace.kind === 'shared' && <a href="/workspaces"><Users size={20} aria-hidden="true" />Workspaces</a>}</nav>
   </div>;
 }

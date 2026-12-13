@@ -83,15 +83,6 @@ export const snapshots: Record<Workspace, Record<string, Snapshot>> = {
   personal: { "2026-11": personalNovember, "2026-10": personalOctober },
   shared: { "2026-11": sharedNovember },
 };
-export const goals = {
-  personal: [
-    { name: "A little more peace of mind", category: "Emergency fund", reserved: "6000000", target: "15000000", progress: 40, deadline: "No deadline", account: "Emergency savings", icon: "shield" },
-    { name: "A new perspective", category: "Japan trip", reserved: "3500000", target: "10000000", progress: 35, deadline: "June 2027", account: "BCA Everyday", icon: "plane" },
-  ],
-  shared: [
-    { name: "Room for what matters", category: "Home fund", reserved: "100000", target: "2000000", progress: 5, deadline: "No deadline", account: "Household savings", icon: "home" },
-  ],
-};
 export const accountSnapshots = {
   personal: [{ name: "BCA Everyday", kind: "Bank account", balance: "19580000" }, { name: "Emergency savings", kind: "Savings", balance: "6000000" }, { name: "Cash wallet", kind: "Cash", balance: "820000" }],
   shared: [{ name: "Household cash", kind: "Cash", balance: "2560000" }, { name: "Household savings", kind: "Savings", balance: "200000" }],

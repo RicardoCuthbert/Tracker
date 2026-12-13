@@ -49,7 +49,7 @@ export async function loadWorkspace({ params, searchParams }: WorkspaceParams, {
     if (!page.ok) return failure(<FinancialNotice error={page.error} retry={`/w/${w}/transactions?month=${range.month}`} />);
     transactions = page.data;
   }
-  const { workspace, accounts, categories, report } = snapshot.data;
+  const { workspace, accounts, categories, report, budgets, goals } = snapshot.data;
   // Largest category first, so color order follows the amounts.
   const breakdown = report.categories.filter(c => BigInt(c.spent) !== 0n)
     .sort((a, b) => BigInt(b.spent) > BigInt(a.spent) ? 1 : BigInt(b.spent) < BigInt(a.spent) ? -1 : 0)
@@ -57,7 +57,7 @@ export async function loadWorkspace({ params, searchParams }: WorkspaceParams, {
   const colors = Object.fromEntries(breakdown.map(c => [c.id, c.color]));
   return {
     data: {
-      session, w, range, today, workspace, accounts, categories, report, transactions, breakdown, colors, filters: query.filters, paged: !!query.cursor,
+      session, w, range, today, workspace, accounts, categories, report, budgets, goals, transactions, breakdown, colors, filters: query.filters, paged: !!query.cursor,
       formProps: { workspace: w, workspaceName: workspace.name, actor: session.user.id, today, accounts, categories, colors },
       key: (name: string) => `${session.user.id}:${w}:${name}`,
     },

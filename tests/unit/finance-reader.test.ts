@@ -44,7 +44,7 @@ test('exact aggregate strings survive SDK and decoder; JSON numbers fail closed'
 });
 
 test('financial overview uses one RPC snapshot rather than mixing requests', async () => {
-  const { api, calls } = reader({ workspace: { workspace: { id: w, kind: 'personal', name: 'Fixture' }, accounts: [], categories: [] },
+  const { api, calls } = reader({ workspace: { workspace: { id: w, kind: 'personal', name: 'Fixture' }, accounts: [], categories: [], budgets: [] },
     transactions: [], report: { income: '0', gross_expenses: '0', refunds: '0', net_spending: '0', closing_cash: null, as_of: null, categories: [] } });
   const result = await api.overview(w, '2026-01-01');
   assert.ok(result.ok);
@@ -52,13 +52,16 @@ test('financial overview uses one RPC snapshot rather than mixing requests', asy
 });
 
 test('full-month category amounts stay exact, include negative refunds and reconcile before charting', async () => {
-  const categories = [{ category_id: w, name: 'Groceries', spent: '9007199254741003' },
-    { category_id: '22222222-2222-4222-8222-222222222222', name: 'Refunds', spent: '-10' }];
+  const categories = [{ category_id: w, name: 'Groceries', budget: null, spent: '9007199254741003', remaining: null },
+    { category_id: '22222222-2222-4222-8222-222222222222', name: 'Refunds', budget: '0', spent: '-10', remaining: '10' }];
   const report = { income: '0', gross_expenses: '9007199254741003', refunds: '10', net_spending: '9007199254740993',
     closing_cash: null, as_of: null, categories };
   const result = await reader(report).api.report(w, '2026-01-01');
   assert.ok(result.ok);
-  assert.deepEqual(result.data.categories, categories.map(c => ({ id: c.category_id, name: c.name, spent: c.spent })));
+  assert.deepEqual(result.data.categories, categories.map(c => ({ id: c.category_id, name: c.name, spent: c.spent, budget: c.budget, remaining: c.remaining })));
+  // C1: unset (null) is not Rp0, and remaining must be exactly plan minus spending.
+  for (const broken of [{ budget: '0' }, { remaining: '0' }, { budget: '5', remaining: '4' }, { budget: 5, remaining: '-9007199254740998' }])
+    assert.equal((await reader({ ...report, categories: [{ ...categories[0], ...broken }, categories[1]] }).api.report(w, '2026-01-01')).ok, false, JSON.stringify(broken));
   for (const spent of ['1', 9007199254741003]) {
     assert.equal((await reader({ ...report, categories: [{ ...categories[0], spent }] }).api.report(w, '2026-01-01')).ok, false);
   }
@@ -112,4 +115,46 @@ test('shared monitor decodes exact strings and fails closed on mismatched catego
     { ...view, members: [{ ...member, is_self: false }] }, { ...view, members: [{ ...member, transactions: [{ ...member.transactions[0], type: 'transfer' }] }] }]) {
     assert.equal((await reader(invalid).api.sharedView(w, '2026-12-01')).ok, false);
   }
+});
+
+test('workspace budgets decode exactly with their revision; a plan from another workspace fails closed', async () => {
+  const plan = { id: w, workspace_id: w, category_id: w, month: '2026-01-01', amount: '0', version: '2' };
+  const snapshot = { workspace: { id: w, kind: 'personal', name: 'Fixture' }, accounts: [], categories: [], budgets: [plan] };
+  const result = await reader(snapshot).api.workspace(w);
+  assert.ok(result.ok);
+  assert.deepEqual(result.data.budgets, [{ id: w, categoryId: w, month: '2026-01-01', amount: '0', version: 2 }]);
+  for (const invalid of [{ workspace_id: '22222222-2222-4222-8222-222222222222' }, { amount: 0 }, { month: '2026-01-02' }])
+    assert.equal((await reader({ ...snapshot, budgets: [{ ...plan, ...invalid }] }).api.workspace(w)).ok, false, JSON.stringify(invalid));
+});
+
+test('refund room and record history decode exactly and fail closed on another workspace or record (C3, D11)', async () => {
+  const other = '22222222-2222-4222-8222-222222222222';
+  const room = { id: other, workspace_id: w, amount: '100000', refunded: '60000', remaining: '40000', economic_date: '2026-01-01', voided: false };
+  const { api, calls } = reader(room);
+  assert.deepEqual(await api.refundable(w, other), { ok: true, data: { amount: '100000', refunded: '60000', remaining: '40000', economicDate: '2026-01-01', voided: false } });
+  assert.deepEqual(calls, [{ name: '/rest/v1/rpc/read_refundable', args: { w, expense: other } }]);
+  for (const bad of [{ workspace_id: other }, { id: w }, { remaining: '40001' }, { remaining: 40000 }])
+    assert.equal((await reader({ ...room, ...bad }).api.refundable(w, other)).ok, false, JSON.stringify(bad));
+  const event = { id: '7', workspace_id: w, entity: 'transaction', entity_id: other, actor_id: w, created_at: '2026-01-01T00:00:00Z', before_value: null, after_value: { amount: '1' } };
+  const history = reader([event]);
+  assert.deepEqual(await history.api.history(w, 'transaction', other, '6'), { ok: true, data: [{ id: '7', actorId: w, createdAt: '2026-01-01T00:00:00Z', before: null, after: { amount: '1' } }] });
+  assert.deepEqual(history.calls, [{ name: '/rest/v1/rpc/read_record_history', args: { w, entity: 'transaction', item: other, after_id: '6' } }]);
+  for (const bad of [{ workspace_id: other }, { entity_id: w }, { entity: 'budget' }, { id: 7 }, { after_value: null }])
+    assert.equal((await reader([{ ...event, ...bad }]).api.history(w, 'transaction', other)).ok, false, JSON.stringify(bad));
+});
+
+test('goals decode exact reservations and per-account pools; mismatched pools fail closed; pre-009 rows have none', async () => {
+  const a = '22222222-2222-4222-8222-222222222222', g = '33333333-3333-4333-8333-333333333333';
+  const goal = { id: g, workspace_id: w, name: 'Fixture goal', target_amount: '1000000', deadline: '2030-12-31', archived_at: null, version: '2', reserved: '150000',
+    pools: [{ account_id: a, reserved: '100000' }, { account_id: w, reserved: '50000' }] };
+  const snapshot = (goals: unknown[]) => ({ workspace: { id: w, name: 'Fixture', kind: 'personal' }, accounts: [], categories: [], budgets: [], goals });
+  const good = await reader(snapshot([goal])).api.workspace(w);
+  assert.ok(good.ok);
+  assert.deepEqual(good.data.goals, [{ id: g, name: 'Fixture goal', target: '1000000', deadline: '2030-12-31', archived: false, version: 2, reserved: '150000',
+    pools: [{ accountId: a, reserved: '100000' }, { accountId: w, reserved: '50000' }] }]);
+  assert.equal((await reader(snapshot([{ ...goal, reserved: '150001' }])).api.workspace(w)).ok, false);
+  assert.equal((await reader(snapshot([{ ...goal, reserved: 150000 }])).api.workspace(w)).ok, false);
+  const old: Record<string, unknown> = { ...goal }; delete old.pools;
+  const before009 = await reader(snapshot([old])).api.workspace(w);
+  assert.ok(before009.ok); assert.deepEqual(before009.data.goals[0].pools, []);
 });

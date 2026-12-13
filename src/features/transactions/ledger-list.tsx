@@ -22,7 +22,7 @@ export function LedgerList({ transactions, accounts, categories, colors, formPro
       const title = t.description || category || (t.kind === 'transfer' ? 'Transfer' : t.kind === 'refund' ? 'Refund' : 'Expense');
       const meta = t.kind === 'transfer' ? `${accountName(t.accountId)} → ${accountName(t.destinationAccountId)}` : [accountName(t.accountId), t.description && category].filter(Boolean).join(' · ');
       const amount = `${t.kind === 'expense' ? '−' : incoming ? '+' : ''}${formatIDR(t.amount)}`;
-      const tag = t.voided ? 'Removed' : t.kind === 'transfer' ? 'Transfer' : t.kind === 'refund' ? 'Refund' : null;
+      const tag = t.voided ? 'Removed' : t.kind === 'transfer' ? 'Transfer' : t.kind === 'refund' ? 'Refund' : t.kind === 'correction' ? 'Correction' : null;
       const content = <>
         <span className="entry-icon" style={t.categoryId && colors[t.categoryId] ? { '--cat': colors[t.categoryId] } as CSSProperties : undefined}><Icon size={18} aria-hidden="true" /></span>
         <span className="entry-main"><span className="entry-title">{title}</span><span className="entry-meta">{meta}</span></span>

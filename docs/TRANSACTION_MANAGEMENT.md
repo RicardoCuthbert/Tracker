@@ -141,3 +141,71 @@ to a URL holding only month and account/category/type IDs. The list reads `q` fr
 ignores it for another user; a `q` in the URL is ignored. Empty search or **Clear search** deletes it;
 sign-out deletes it while still signed in. Paging and month changes keep it. Tests: `tests/unit/ledger-days.test.ts`,
 `scripts/http-smoke.mjs` (signed-out POST), `tests/e2e/transactions.mjs` (cookie attributes, paging, sign-out).
+
+## Update 2026-12-15 — live budgets and six-month trend (remediation slice 4)
+
+`/w/<id>/budgets` (personal only; shared redirects to its monitor) lists every expense category for the chosen
+month: plan, net spent (refunds lower it), and remaining = plan − net spending, labelled "not guaranteed cash".
+Unset reads "Unset / No plan" and is never Rp0; Rp0 is a real plan. Over plan is stated in text ("Over plan by
+Rp…") as well as colour. Set/edit uses `FinancialDialog` (`save_financial_record` entity `budget`, revision
+checked; a duplicate plan from a stale page is a conflict); **Clear plan** uses `clear_budget` (migration 007).
+Archived categories show their plan and spending read-only while either exists. Totals cover planned categories
+only; unbudgeted spending is shown separately (R25). Overview shows a Budgets summary when at least one plan is set.
+
+C7: the Budgets page shows six months of income vs net spending, one `monthly_report` per month, as a chart plus an
+exact table. A month with no income, expense or refund entry reads "No entries", never Rp0; values beyond the safe
+integer range drop the chart and keep the table. The prototype `/budgets` sample, its screen and the sample trend
+were removed (G5, budgets only); `/budgets` redirects to `/workspaces`. Mobile tabs: Overview, Transactions,
+Budgets, Accounts (workspace switching stays in the top bar and account menu).
+
+Evidence: `tests/db/budgets.test.mjs`, `tests/unit/trend.test.ts`, `tests/unit/transaction-input.test.ts`,
+`tests/unit/transaction-write.test.ts`, `tests/unit/finance-reader.test.ts`, `tests/e2e/transactions.mjs` (Demo Day 5–6).
+
+## Update 2026-12-16 — refunds, reconcile and history (remediation slice 5)
+
+- **C3 Record refund**: an active expense's edit dialog offers "Record refund". The form reads the remaining
+  refundable amount (`read_refundable`, migration 008) and shows it; `save_transaction` kind `refund` with
+  `original_expense_id` enforces the cumulative cap and a date on/after the expense (23514 → a plain message).
+  A refund lowers net spending in its own month and is not income. Removing an expense that has refunds keeps
+  today's "Remove any refunds for it first".
+- **C5 Reconcile**: an active account's edit dialog offers "Reconcile". The user types the real balance; the
+  exact signed difference shows live; confirming records `save_transaction` kind `correction` dated today with a
+  required reason. A zero difference records nothing (button disabled; the validator also refuses). The server
+  re-reads the balance first and returns a conflict when it changed since the form opened. Corrections stay out
+  of income and spending.
+- **D11 History**: edit/remove dialogs offer "Show history" (`read_record_history`, 50 per page, "Show more").
+  Each event reads as sentences: You / Another member (no emails or IDs), Jakarta time (WIB), the changed amount,
+  date, category, account and notes, or "Removed. Reason: …". No raw JSON.
+- Evidence: `tests/db/refunds-history.test.mjs` (cap, refund month/net spending, exact negative correction,
+  workspace-scoped history, denials), unit tests (`transaction-input`, `history`, `finance-reader`), e2e
+  transactions (refund over cap refused then saved, net spending −Rp100.000 with income unchanged, history
+  sentences, reconcile −Rp12.345 exact, zero difference disabled).
+
+## Update 2026-12-17 — goals, CSV export, first run and dark theme (remediation slice 7)
+
+- **N1 for goals** (migration 009): `save_financial_record`'s goal branch keeps the stored archive state when
+  `archived` is omitted and sets `archived_at` only on active→archived, as accounts and categories do since 006.
+  The goal form always sends `archived` (edits without it are refused by the validator).
+- **M08 Goals** (`/w/<id>/goals`): add or edit a goal (name, positive target, optional deadline that may be in the
+  future); **Set aside** (`allocate_goal` reserve, capped by the account's balance minus everything already set aside
+  in it) and **Release** (only from this goal's own per-account pools, which `read_workspace` lists from 009);
+  **Archive goal** (`archive_goal`, releases every pool in the same step; restoring sets nothing aside). Progress is
+  set aside ÷ target, exact, and can pass 100%. Setting aside is not spending: no transaction, no report change.
+  When a later expense leaves an account below what is set aside in it, the page names that account as underfunded
+  and marks the goals that reserve from it, without guessing which goal "lost" money. On phones Goals sits under the
+  Budgets tab with a Budgets/Goals switch so the four bottom tabs still fit 320px. The `/goals` prototype sample is
+  removed (the route now 404s; settings stays a dev-only sample).
+- **D9 CSV export** (Transactions → Export CSV, `GET /w/<id>/transactions/export`): every transaction of the personal
+  workspace, oldest first, removed ones included with Status "Removed"; exact integer rupiah (corrections signed),
+  stored Jakarta dates, account/category names, notes. `Cache-Control: private, no-store`; file name
+  `finance-planner-transactions-<today>.csv` (no workspace or person names); cells starting with = + - @ get a
+  leading apostrophe. Shared workspaces and other identities get 404. A failed page returns an error, never part of
+  a file. Limit 100.000 rows (`shortcut:` comment).
+- **D10 First run**: while a personal workspace has no account, no own category or nothing recorded, the Overview
+  shows "Get started": 1. first account (opening date today = today's balance, not income) → 2. starter categories
+  (Food, Transport, Shopping, Bills, Health, Salary; existing names in any case are skipped, so a retry never
+  duplicates) or your own → 3. first expense. Each step says Done / Next / After step N in text.
+- **E2 Dark theme**: follows `prefers-color-scheme`; all colours are tokens in `globals.css` (category/chart hues
+  are `--chart-1…8`). `tests/unit/theme-contrast.test.ts` reads the CSS and checks both themes: text and amounts
+  ≥ 4.5:1 on every surface, chart hues ≥ 4.5:1 on the surface, white on filled buttons and the hero ≥ 4.5:1, lines
+  and borders ≥ 3:1.

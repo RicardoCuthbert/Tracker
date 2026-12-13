@@ -57,5 +57,5 @@ export function percentOf(part: string, total: string): number | null {
   return Number((p * 200n + t) / (2n * t));
 }
 
-// Eight categorical hues, each at least 4.5:1 on white; assigned largest first.
-export const categoryColors = ["#0369a1", "#db2777", "#b45309", "#15803d", "#4338ca", "#0f766e", "#9f1239", "#475569"];
+// Eight categorical hues (--chart-1…8 in globals.css), each at least 4.5:1 on its theme surface; assigned largest first.
+export const categoryColors = Array.from({ length: 8 }, (_, i) => `var(--chart-${i + 1})`);
