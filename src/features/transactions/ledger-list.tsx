@@ -1,0 +1,37 @@
+import type { CSSProperties, ComponentProps } from 'react';
+import type { Account, Category, Transaction } from '@/lib/supabase/finance';
+import { dayLabel, formatIDR, shortDate } from '@/lib/prototype';
+import { FinancialDialog } from './forms';
+import { groupByDay } from './ledger-days';
+import { categoryIcon } from './icons';
+
+type FormProps = Omit<ComponentProps<typeof FinancialDialog>, 'operation'>;
+
+/** Entries grouped by economic date, in the order given. Each active row opens its own edit/remove dialog. */
+export function LedgerList({ transactions, accounts, categories, colors, formProps, dialogKey }: {
+  transactions: Transaction[]; accounts: Account[]; categories: Category[]; colors: Record<string, string>; formProps: FormProps; dialogKey: (name: string) => string;
+}) {
+  const accountName = (id: string | null) => accounts.find(a => a.id === id)?.name ?? 'Unavailable account';
+  return <ol className="ledger-days">{groupByDay(transactions).map(day => <li key={day.date}>
+    <div className="ledger-day"><h3><time dateTime={day.date}>{dayLabel(day.date)}</time></h3>
+      {day.spent !== '0' && <p className="tabular"><span className="sr-only">Net spending for listed entries: </span>{formatIDR(day.spent)} spent</p>}</div>
+    <ul className="ledger-rows">{day.items.map(t => {
+      const category = categories.find(c => c.id === t.categoryId)?.name;
+      const Icon = categoryIcon(category, t.kind);
+      const incoming = t.kind === 'income' || t.kind === 'refund';
+      const title = t.description || category || (t.kind === 'transfer' ? 'Transfer' : t.kind === 'refund' ? 'Refund' : 'Expense');
+      const meta = t.kind === 'transfer' ? `${accountName(t.accountId)} → ${accountName(t.destinationAccountId)}` : [accountName(t.accountId), t.description && category].filter(Boolean).join(' · ');
+      const amount = `${t.kind === 'expense' ? '−' : incoming ? '+' : ''}${formatIDR(t.amount)}`;
+      const tag = t.voided ? 'Removed' : t.kind === 'transfer' ? 'Transfer' : t.kind === 'refund' ? 'Refund' : null;
+      const content = <>
+        <span className="entry-icon" style={t.categoryId && colors[t.categoryId] ? { '--cat': colors[t.categoryId] } as CSSProperties : undefined}><Icon size={18} aria-hidden="true" /></span>
+        <span className="entry-main"><span className="entry-title">{title}</span><span className="entry-meta">{meta}</span></span>
+        <span className={`entry-amount ${incoming ? 'in' : t.kind === 'transfer' ? 'transfer' : ''}`}><span className="entry-value">{amount}</span>{tag && <span className="entry-tag">{tag}</span>}</span>
+      </>;
+      if (t.voided) return <li key={t.id}><div className="ledger-row is-voided">{content}</div></li>;
+      const editable = ['income', 'expense', 'transfer'].includes(t.kind);
+      return <li key={t.id}><FinancialDialog key={dialogKey(`${t.id}:row`)} {...formProps} operation={editable ? 'transaction' : 'void'} transaction={t}
+        label={`${editable ? 'Edit' : 'Remove'} ${title}, ${amount}, ${shortDate(t.economicDate)}`}>{content}</FinancialDialog></li>;
+    })}</ul>
+  </li>)}</ol>;
+}

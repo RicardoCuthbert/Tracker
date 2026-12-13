@@ -19,12 +19,12 @@ export function validFinancialDate(value: string, today: string) {
 export function validateFinancialForm(form: FormData, today: string): InputResult {
   const get = (key: string) => typeof form.get(key) === 'string' ? form.get(key) as string : '';
   const errors: Record<string, string> = {};
-  const uuid = (key: string) => { const value = get(key); if (!validWorkspaceId(value)) errors[key] = 'A valid identifier is required.'; return value; };
-  const date = (key: string) => { const value = get(key); if (!validFinancialDate(value, today)) errors[key] = 'Enter a valid date, no later than today in Jakarta.'; return value; };
+  const uuid = (key: string) => { const value = get(key); if (!validWorkspaceId(value)) errors[key] = 'Choose an option.'; return value; };
+  const date = (key: string) => { const value = get(key); if (!validFinancialDate(value, today)) errors[key] = 'Choose a date that isn’t in the future.'; return value; };
   const name = () => { const value = get('name').trim(); if (!value || value.length > 100) errors.name = 'Enter a name of 1–100 characters.'; return value; };
   const w = uuid('workspace'), actor = uuid('actor'), op = uuid('op'), id = uuid('id');
   const version = get('version');
-  if (!/^(0|[1-9][0-9]{0,9})$/.test(version) || Number(version) > 2147483647) errors.version = 'Invalid revision. Reload this record.';
+  if (!/^(0|[1-9][0-9]{0,9})$/.test(version) || Number(version) > 2147483647) errors.version = 'This record is out of date. Reload and try again.';
   const expected_version = Number(version);
   const operation = get('operation');
   let command: FinancialCommand;
@@ -33,15 +33,15 @@ export function validateFinancialForm(form: FormData, today: string): InputResul
     const negative = raw.startsWith('-');
     const unsigned = negative ? raw.slice(1) : raw;
     const amount = unsigned === '0' ? '0' : parseAmount(unsigned);
-    if (amount === null) errors.opening_balance = 'Enter whole IDR, between −1 trillion and 1 trillion; zero allowed.';
+    if (amount === null) errors.opening_balance = 'Enter whole rupiah between −Rp1 trillion and Rp1 trillion. Zero is fine.';
     const kind = get('kind');
-    if (!['cash', 'bank', 'e-wallet', 'savings'].includes(kind)) errors.kind = 'Select an account type.';
+    if (!['cash', 'bank', 'e-wallet', 'savings'].includes(kind)) errors.kind = 'Choose an account type.';
     if (expected_version !== 0) errors.version = 'Only new accounts are supported here.';
     command = { name: 'save_financial_record', args: { w, op, entity: 'account', expected_version,
       p: { id, name: name(), kind, opening_date: date('opening_date'), opening_balance: negative && amount !== '0' ? `-${amount}` : amount } } };
   } else if (operation === 'category') {
     const kind = get('kind');
-    if (!['income', 'expense'].includes(kind)) errors.kind = 'Select income or expense.';
+    if (!['income', 'expense'].includes(kind)) errors.kind = 'Choose income or expense.';
     if (expected_version !== 0) errors.version = 'Only new categories are supported here.';
     command = { name: 'save_financial_record', args: { w, op, entity: 'category', expected_version, p: { id, name: name(), kind } } };
   } else if (operation === 'void') {
@@ -52,9 +52,9 @@ export function validateFinancialForm(form: FormData, today: string): InputResul
   } else {
     if (operation !== 'transaction') errors.operation = 'Invalid financial action.';
     const kind = get('kind') || 'expense';
-    if (!['income', 'expense', 'transfer'].includes(kind)) errors.kind = 'Select expense, income or transfer.';
+    if (!['income', 'expense', 'transfer'].includes(kind)) errors.kind = 'Choose expense, income or transfer.';
     const amount = parseAmount(normalizeAmountInput(get('amount')));
-    if (!amount) errors.amount = 'Enter positive whole IDR, at most 1 trillion. Example: Rp 2,600,000.';
+    if (!amount) errors.amount = 'Enter an amount above Rp0 in whole rupiah, like Rp2.600.000.';
     const account_id = uuid('account_id');
     const description = get('description');
     if (description.length > 2000) errors.description = 'Notes must be at most 2000 characters.';
@@ -62,7 +62,7 @@ export function validateFinancialForm(form: FormData, today: string): InputResul
     if (get('paid_by')) p.paid_by = uuid('paid_by');
     if (kind === 'transfer') {
       p.destination_account_id = uuid('destination_account_id');
-      if (p.destination_account_id === account_id) errors.destination_account_id = 'Choose a different destination account.';
+      if (p.destination_account_id === account_id) errors.destination_account_id = 'Choose a different account to move money into.';
     } else {
       p.category_id = get('category_id') || null;
       if (kind === 'income' || p.category_id) uuid('category_id');

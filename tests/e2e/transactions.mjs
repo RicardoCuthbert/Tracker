@@ -99,11 +99,12 @@ try {
     const choice = await page.getByRole('link', { name: /Personal · Private to you/ }).boundingBox();
     assert.ok(choice && choice.y + choice.height < 900, 'Workspace choice precedes sharing administration');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished)));
     await page.screenshot({ path: `test-results/ux-workspaces-${width}.png`, fullPage: true });
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole('link', { name: /Personal · Private to you/ }).click();
-  await page.getByRole('heading', { name: 'Your accounts' }).waitFor();
+  await page.getByRole('heading', { name: 'Accounts', exact: true }).waitFor();
   assert.equal(await page.getByRole('heading', { name: 'No spending to show', exact: true }).isVisible(), true);
   for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
@@ -118,119 +119,132 @@ try {
   await page.getByRole('link', { name: 'Finance Planner', exact: true }).click();
   await page.getByRole('heading', { name: 'Your workspaces', exact: true }).waitFor();
   await page.getByRole('link', { name: /Personal · Private to you/ }).click();
-  await page.getByRole('heading', { name: 'Your accounts', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Accounts', exact: true }).waitFor();
   assert.equal(page.url(), workspaceURL, 'Brand navigation preserves the authorized personal workspace');
   const pick = async (label, option) => {
+    const dialog = page.getByRole('dialog').last();
     if (label === 'Transaction type') {
-      await page.getByRole('group', { name: label, exact: true }).getByRole('button', { name: option, exact: false }).click(); return;
+      await dialog.getByRole('group', { name: label, exact: true }).getByRole('button', { name: option, exact: false }).click(); return;
     }
-    await page.getByRole('dialog').getByRole('combobox', { name: label, exact: true }).click();
-    await page.getByRole('option', { name: option, exact: true }).click();
+    await dialog.getByRole('group', { name: label, exact: true }).getByRole('radio', { name: option, exact: true }).check();
+  };
+  const toast = page.locator('[data-sonner-toast]');
+  // Success is only announced after the server confirmed the save: the dialog closes, then a toast appears.
+  const closesWithToast = async (action, text = /saved|added|updated|removed/i) => {
+    const dialog = await page.getByRole('dialog').last().elementHandle();
+    await action();
+    await dialog.waitForElementState('hidden');
+    await toast.filter({ hasText: text }).last().waitFor();
   };
   const save = async () => {
-    await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
-    await page.getByRole('dialog').getByText('Saved to Supabase. Recorded balances updated.').waitFor();
     if (page.viewportSize().width < 768) {
-      const sheet = await page.getByRole('dialog').boundingBox();
+      await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running'));
+      const sheet = await page.getByRole('dialog').last().boundingBox();
       assert.ok(sheet && sheet.x === 0 && sheet.y === 0 && sheet.width === page.viewportSize().width && sheet.height === page.viewportSize().height,
-        'Mobile confirmation stays inside its full-screen sheet');
+        'Mobile entry stays inside its full-screen sheet');
     }
-    await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+    await closesWithToast(() => page.getByRole('dialog').last().getByRole('button', { name: 'Save', exact: true }).click());
   };
   for (const [name, opening] of [['Fixture Cash', '1.000.000'], ['Fixture Savings', '0']]) {
     await page.getByRole('button', { name: 'Add account', exact: true }).click();
     await page.getByLabel('Account name', { exact: true }).fill(name);
-    await page.getByLabel('Opening date · Jakarta', { exact: true }).fill('2026-01-01');
+    await page.getByLabel('Opening date', { exact: true }).fill('2026-01-01');
     await page.getByLabel('Opening balance', { exact: false }).fill(opening); await save();
   }
   assert.match(await page.locator('.live-account-list').innerText(), /Fixture Savings\s+Rp\s?0/);
   assert.equal(await page.getByRole('heading', { name: 'Add your first account', exact: true }).count(), 0);
   await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
   await pick('Transaction type', 'income');
-  await page.getByLabel('Amount · IDR', { exact: true }).pressSequentially('2600000');
-  assert.equal(await page.getByLabel('Amount · IDR', { exact: true }).inputValue(), 'Rp 2,600,000');
-  await page.getByLabel('Amount · IDR', { exact: true }).evaluate(e => e.setSelectionRange(6, 6));
+  await page.getByLabel('Amount', { exact: true }).pressSequentially('2600000');
+  assert.equal(await page.getByLabel('Amount', { exact: true }).inputValue(), 'Rp2.600.000', 'Input uses the same format as displayed amounts');
+  await page.getByLabel('Amount', { exact: true }).evaluate(e => e.setSelectionRange(5, 5));
   await page.keyboard.type('5');
-  assert.equal(await page.getByLabel('Amount · IDR', { exact: true }).inputValue(), 'Rp 26,500,000');
+  assert.equal(await page.getByLabel('Amount', { exact: true }).inputValue(), 'Rp26.500.000');
   await page.keyboard.press('Backspace');
-  assert.equal(await page.getByLabel('Amount · IDR', { exact: true }).inputValue(), 'Rp 2,600,000');
+  assert.equal(await page.getByLabel('Amount', { exact: true }).inputValue(), 'Rp2.600.000');
   await page.getByLabel('Notes (optional)').fill('Category setup preserves this draft');
-  assert.equal(await page.getByRole('combobox', { name: 'Category', exact: true }).isDisabled(), true);
+  assert.equal(await page.getByRole('dialog').getByRole('group', { name: 'Category', exact: true }).getByRole('radio').count(), 0);
   await page.getByText('No income categories yet.', { exact: false }).waitFor();
-  await page.getByRole('button', { name: 'Add income category', exact: true }).click();
+  await page.getByRole('button', { name: 'New income category', exact: true }).click();
   await page.getByLabel('Category name', { exact: true }).fill('Fixture Salary'); await save();
-  assert.equal(await page.getByLabel('Amount · IDR', { exact: true }).inputValue(), 'Rp 2,600,000');
+  assert.equal(await page.getByLabel('Amount', { exact: true }).inputValue(), 'Rp2.600.000');
   assert.equal(await page.getByLabel('Notes (optional)').inputValue(), 'Category setup preserves this draft');
-  assert.equal(await page.getByRole('combobox', { name: 'Category', exact: true }).innerText(), 'Fixture Salary');
-  await page.getByRole('combobox', { name: 'Category', exact: true }).click();
-  await page.getByRole('option', { name: 'Fixture Salary', exact: true }).click();
+  await page.getByRole('radio', { name: 'Fixture Salary', checked: true }).waitFor();
+  await pick('Category', 'Fixture Salary');
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
   assert.equal(await page.getByRole('group', { name: 'Transaction type', exact: true }).getByRole('button', { name: 'Expense', exact: true }).getAttribute('aria-pressed'), 'true');
-  await page.getByLabel('Amount · IDR', { exact: false }).fill('1.5');
+  await page.getByLabel('Amount', { exact: true }).fill('1.5');
   await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
-  await page.getByText('Enter positive whole IDR', { exact: false }).waitFor();
-  assert.equal(await page.getByLabel('Amount · IDR', { exact: false }).inputValue(), '1.5');
-  await page.getByLabel('Amount · IDR', { exact: false }).fill('300.000');
+  await page.getByText('Enter an amount above Rp0', { exact: false }).waitFor();
+  assert.equal(await page.getByLabel('Amount', { exact: true }).inputValue(), '1.5');
+  await page.getByLabel('Amount', { exact: true }).fill('300.000');
   await page.getByLabel('Notes (optional)').fill('Fixture groceries');
   loseNextSave = true;
   await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
-  await page.getByRole('button', { name: 'Retry exact operation' }).waitFor();
-  assert.equal(await page.getByLabel('Amount · IDR', { exact: false }).isDisabled(), true);
+  await page.getByRole('button', { name: 'Try saving again' }).waitFor();
+  assert.equal(await page.getByLabel('Amount', { exact: true }).isDisabled(), true);
   const background = await contexts[0].newPage(); await background.goto('about:blank'); await background.bringToFront();
   await page.bringToFront();
   // Headless focus behavior varies; exercise the same browser lifecycle events explicitly.
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-  await page.getByText('Verifying access…', { exact: true }).waitFor();
+  await page.getByText('Your finances are hidden', { exact: true }).waitFor();
   assert.equal(await page.getByRole('dialog').count(), 0, 'Financial portals must be concealed during revalidation');
+  assert.equal(await page.locator('.privacy-curtain > img').getAttribute('src'), '/illustrations/cat-at-rest.svg', 'Branded curtain, not plain text');
   failNextAccess = true;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await page.getByRole('button', { name: 'Retry access verification' }).waitFor();
+  await page.getByRole('button', { name: 'Try again', exact: true }).waitFor();
   assert.equal(await page.getByRole('dialog').count(), 0);
-  await page.getByRole('button', { name: 'Retry access verification' }).focus();
-  assert.equal(await page.getByRole('button', { name: 'Retry access verification' }).evaluate(e => document.activeElement === e), true);
-  await page.getByRole('button', { name: 'Retry access verification' }).click();
-  await page.getByRole('button', { name: 'Retry exact operation' }).waitFor();
-  assert.equal(await page.getByLabel('Amount · IDR', { exact: false }).inputValue(), 'Rp 300,000');
+  await page.getByRole('button', { name: 'Try again', exact: true }).focus();
+  assert.equal(await page.getByRole('button', { name: 'Try again', exact: true }).evaluate(e => document.activeElement === e), true);
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await page.getByRole('button', { name: 'Try saving again' }).waitFor();
+  assert.equal(await page.getByLabel('Amount', { exact: true }).inputValue(), 'Rp300.000');
   await background.close();
-  await page.getByRole('button', { name: 'Retry exact operation' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
-  assert.equal(await page.locator('.live-transaction-table tbody tr').count(), 1);
-  await page.locator('.live-transaction-table tbody tr').getByRole('button', { name: 'Edit transaction', exact: true }).click();
-  await page.getByLabel('Amount · IDR', { exact: false }).fill('250.000');
+  await closesWithToast(() => page.getByRole('button', { name: 'Try saving again' }).click(), /Expense saved/);
+  assert.equal(await page.locator('.ledger-row').count(), 1);
+  await page.locator('button.ledger-row').filter({ hasText: 'Fixture groceries' }).click();
+  await page.getByLabel('Amount', { exact: true }).fill('250.000');
   const current = (await rpcAs(users[0], 'read_transactions', [w, `${month}-01`, `${Number(month.slice(0, 4)) + 1}-01-01`]))[0];
   await rpcAs(users[0], 'save_transaction', [w, randomUUID(), JSON.stringify({ id: current.id, amount: '290000', account_id: current.postings[0].account_id,
     economic_date: today, category_id: current.category_id, description: current.description }), Number(current.version)]);
   await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByRole('link', { name: 'Reload and compare' }).waitFor();
-  assert.equal(await page.getByLabel('Amount · IDR', { exact: false }).inputValue(), 'Rp 250,000');
+  assert.equal(await page.getByLabel('Amount', { exact: true }).inputValue(), 'Rp250.000');
   await page.getByRole('link', { name: 'Reload and compare' }).click();
   await page.getByRole('button', { name: 'Add transaction', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
   await pick('Transaction type', 'income'); await pick('Category', 'Fixture Salary');
-  await page.getByLabel('Amount · IDR', { exact: false }).fill('2.000.000'); await save();
+  await page.getByLabel('Amount', { exact: true }).fill('2.000.000'); await save();
   await page.getByRole('button', { name: 'Add transaction', exact: true }).click(); await pick('Transaction type', 'transfer');
-  await pick('Source account', 'Fixture Cash'); await pick('Destination account', 'Fixture Savings');
-  await page.getByLabel('Amount · IDR', { exact: false }).fill('200.000'); await save();
-  let expense = page.locator('.live-transaction-table tbody tr').filter({ hasText: 'Fixture groceries' });
-  await expense.getByRole('button', { name: 'Edit transaction', exact: true }).click();
-  await page.getByLabel('Amount · IDR', { exact: false }).fill('250.000');
-  await page.getByLabel('Transaction date · Jakarta', { exact: true }).fill(`${month}-01`); await save();
-  assert.ok(await expense.locator(`time[datetime="${month}-01"]`).count() > 0);
-  await expense.getByRole('button', { name: 'Delete / void transaction', exact: true }).click();
-  await page.getByLabel('Reason for deletion / void').fill('Fixture duplicate');
-  await page.getByRole('button', { name: 'Confirm void', exact: true }).click();
-  await expense.getByText('expense · Voided', { exact: true }).waitFor();
+  await pick('From', 'Fixture Cash'); await pick('To', 'Fixture Savings');
+  await page.getByLabel('Amount', { exact: true }).fill('200.000'); await save();
+  const expense = page.locator('.ledger-row').filter({ hasText: 'Fixture groceries' });
+  await expense.click();
+  await page.getByLabel('Amount', { exact: true }).fill('250.000');
+  await page.getByRole('button', { name: 'Other date', exact: true }).click();
+  await page.getByLabel('Choose date', { exact: true }).fill(`${month}-01`); await save();
+  assert.ok(await page.locator('.ledger-days > li').filter({ has: page.locator(`time[datetime="${month}-01"]`) }).filter({ hasText: 'Fixture groceries' }).count() > 0);
+  await expense.click();
+  await page.getByRole('button', { name: 'Remove this transaction', exact: true }).click();
+  const confirm = page.getByRole('button', { name: 'Remove transaction', exact: true });
+  assert.equal(await confirm.getAttribute('data-variant'), 'destructive', 'Destructive action is styled apart from the primary action');
+  await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+  assert.equal(await page.getByLabel('Reason', { exact: true }).inputValue(), 'Duplicate');
+  await page.getByLabel('Reason', { exact: true }).fill('Fixture duplicate');
+  await closesWithToast(() => confirm.click(), /Transaction removed/);
+  await expense.getByText('Removed', { exact: true }).waitFor();
   assert.equal(await page.getByRole('dialog').count(), 0);
-  await page.getByLabel('Report month · Asia/Jakarta').fill('2020-01');
-  await page.getByRole('button', { name: 'View month' }).click();
-  await page.getByText('No transactions recorded for this month.').waitFor();
+  await page.getByLabel('Choose month').fill('2020-01');
+  await page.getByText('Nothing recorded this month').waitFor();
+  assert.equal(await page.getByRole('link', { name: /^Next month/ }).count(), 1, 'Past months can move forward');
   await page.goto(`${workspaceURL}?month=${month}`);
   await page.keyboard.press('Tab');
   assert.equal(await page.getByRole('link', { name: 'Skip to content', exact: true }).evaluate(e => e === document.activeElement), true);
+  assert.equal(await page.locator('.month-nav [aria-disabled="true"]').count(), 1, 'The current month cannot move into the future');
   await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
-  assert.equal(await page.getByLabel('Amount · IDR', { exact: true }).evaluate(e => e === document.activeElement), true, 'Entry starts at the amount');
-  await page.getByLabel('Amount · IDR', { exact: true }).fill('25.000');
+  assert.equal(await page.getByLabel('Amount', { exact: true }).evaluate(e => e === document.activeElement), true, 'Entry starts at the amount');
+  await page.getByLabel('Amount', { exact: true }).fill('25.000');
   await page.getByLabel('Notes (optional)').fill('Fixture coffee'); await save();
   await page.locator('.live-category-table').getByText('Rp25.000', { exact: true }).waitFor();
   await page.getByRole('img', { name: /Spending proportions by category/ }).waitFor();
@@ -241,6 +255,7 @@ try {
     await page.keyboard.press('Tab');
     assert.equal(await page.getByRole('dialog').evaluate(e => e.contains(document.activeElement)), true, 'Keyboard focus stays in the entry sheet');
   }
+  await page.getByRole('dialog').evaluate(dialog => Promise.all(dialog.getAnimations().map(animation => animation.finished)));
   await page.screenshot({ path: 'test-results/ux-entry-320.png', fullPage: false });
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await mkdir('test-results', { recursive: true });
@@ -248,30 +263,34 @@ try {
   for (const width of [1440, 1024, 820, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running'));
     await page.screenshot({ path: `test-results/ux-current-${width}.png`, fullPage: true });
     assert.equal(await page.getByRole('navigation', { name: width >= 1024 ? 'Main navigation' : 'Mobile navigation', exact: true }).isVisible(), true,
       'The live workspace retains the reference app navigation');
     const add = await page.getByRole('button', { name: 'Add transaction', exact: true }).boundingBox();
     assert.ok(add && add.y >= 0 && add.y + add.height <= 900, 'Everyday entry is reachable on the first screen');
-    assert.equal(await page.locator('.live-transaction-table tbody tr').evaluateAll(rows => rows.every(row => row.getBoundingClientRect().height <= 220)), true,
-      'Ordinary transactions stay compact enough to scan on mobile');
-    ux.push({ width, entryTop: add.y, rowHeights: await page.locator('.live-transaction-table tbody tr').evaluateAll(rows => rows.map(row => row.getBoundingClientRect().height)) });
+    assert.equal(await page.locator('.ledger-row').evaluateAll(rows => rows.every(row => row.getBoundingClientRect().height <= 64)), true,
+      'Ordinary transactions stay within 64px rows');
+    ux.push({ width, entryTop: add.y, rowHeights: await page.locator('.ledger-row').evaluateAll(rows => rows.map(row => row.getBoundingClientRect().height)) });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `Page reflows at ${width}px`);
-    assert.equal(await page.locator('.live-transaction-table tbody tr').evaluateAll(rows => rows.every(row => row.getBoundingClientRect().right <= innerWidth)), true,
+    assert.equal(await page.locator('.ledger-row').evaluateAll(rows => rows.every(row => row.getBoundingClientRect().right <= innerWidth)), true,
       `Transaction details and actions fit without horizontal scrolling at ${width}px`);
     await page.screenshot({ path: `test-results/transactions-${width}.png`, fullPage: true });
     if (width === 1440) await page.screenshot({ path: 'test-results/ux-desktop-viewport.png', fullPage: false });
     const navigation = page.getByRole('navigation', { name: width >= 1024 ? 'Main navigation' : 'Mobile navigation', exact: true });
     await navigation.getByRole('link', { name: 'Transactions', exact: true }).click();
-    const ledger = await page.getByRole('heading', { name: 'The latest in your ledger', exact: true }).boundingBox();
+    await page.getByRole('heading', { name: 'Transactions', exact: true, level: 1 }).waitFor();
+    const ledger = await page.locator('.ledger-days').boundingBox();
     assert.ok(ledger && ledger.y >= 0 && ledger.y < 900, 'Navigation reaches the transaction list');
+    assert.equal(await navigation.getByRole('link', { name: 'Transactions', exact: true }).getAttribute('aria-current'), 'page', 'Navigation marks the current page');
     await navigation.getByRole('link', { name: 'Overview', exact: true }).click();
+    await page.getByRole('heading', { name: 'Where your money went', exact: true }).waitFor();
   }
   await writeFile('test-results/ux-metrics.json', JSON.stringify(ux, null, 2));
   await page.setViewportSize({ width: 320, height: 800 });
   await mkdir('test-results', { recursive: true }); await page.screenshot({ path: 'test-results/transactions-mobile.png', fullPage: true });
   const second = await contexts[1].newPage(); await second.goto(`${origin}/w/${w}`); await second.bringToFront();
-  await second.getByRole('heading', { name: 'Financial access unavailable', exact: true }).waitFor();
+  await second.getByRole('heading', { name: 'You don’t have access to this', exact: true }).waitFor();
   assert.doesNotMatch(await second.locator('body').innerText(), /Fixture Cash|Fixture groceries|Fixture Salary/);
   await queue; await db.exec('reset role');
   const rows = (await db.query('select kind,count(*)::int n from ledger.transactions where workspace_id=$1 group by kind', [w])).rows;
@@ -280,16 +299,16 @@ try {
   const invite = await rpcAs(users[0], 'invite_member', [shared, users[1]]);
   await rpcAs(users[1], 'accept_invite', [invite]);
   await page.bringToFront(); await page.goto(`${origin}/w/${shared}`);
-  assert.equal(await page.locator('#transactions .empty-illustration').getAttribute('src'), '/illustrations/plan-together.svg');
-  await page.locator('#transactions .empty-illustration').evaluate(image => image.decode());
+  assert.equal(await page.locator('.area-recent .empty-illustration').getAttribute('src'), '/illustrations/plan-together.svg');
+  await page.locator('.area-recent .empty-illustration').evaluate(image => image.decode());
   await page.screenshot({ path: 'test-results/branding-shared-empty-mobile.png', fullPage: true });
   await page.getByRole('button', { name: 'Add account', exact: true }).click();
   await page.getByLabel('Account name', { exact: true }).fill('Fixture Shared');
   await page.getByLabel('Opening balance', { exact: false }).fill('500.000'); await save();
   await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
-  await page.getByLabel('Amount · IDR', { exact: false }).fill('10.000'); await save();
+  await page.getByLabel('Amount', { exact: true }).fill('10.000'); await save();
   await second.bringToFront(); await second.goto(`${origin}/w/${shared}`);
-  await second.locator('.live-transaction-table tbody tr').waitFor(); assert.equal(await second.locator('.live-transaction-table tbody tr').count(), 1);
+  await second.locator('.ledger-row').waitFor(); assert.equal(await second.locator('.ledger-row').count(), 1);
   assert.doesNotMatch(await second.locator('body').innerText(), /Fixture Cash|Fixture groceries|Fixture Salary/);
   for (const actor of users) {
     const report = await rpcAs(actor, 'monthly_report', [shared, `${month}-01`]);
@@ -301,9 +320,9 @@ try {
   const otherCookie = (await contexts[1].cookies()).find(c => c.name === 'sb-127-auth-token');
   await contexts[0].addCookies([otherCookie]);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-  await page.getByText('Verifying access…', { exact: true }).waitFor();
+  await page.getByText('Your finances are hidden', { exact: true }).waitFor();
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await page.getByText('1@fixture.invalid', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Account: 1@fixture.invalid', exact: true }).waitFor();
   assert.equal(await page.getByRole('dialog').count(), 0);
   assert.doesNotMatch(await page.locator('body').innerText(), /Draft belonging to the old identity/);
   const sharedEntries = await rpcAs(users[1], 'read_transactions', [shared, `${month}-01`, `${Number(month.slice(0, 4)) + 1}-01-01`]);
@@ -317,7 +336,7 @@ try {
   await page.getByRole('heading', { name: 'Spending and refunds balance out', exact: true }).waitFor();
   assert.equal(await page.getByRole('heading', { name: 'Spending and refunds balance out', exact: true }).isVisible(), true,
     'Zero net spending with recorded expenses/refunds must differ from no spending activity');
-  assert.equal(await page.getByText('Record an expense to see your category breakdown.', { exact: true }).isVisible(), false);
+  assert.equal(await page.getByText('Record an expense to see where your money goes.', { exact: true }).isVisible(), false);
   const sample = await contexts[1].newPage(); sample.on('pageerror', e => errors.push(e.message));
   await sample.setViewportSize({ width: 375, height: 812 });
   for (const [route, heading] of [['/budgets', 'A plan for the month.'], ['/goals', 'Make room for what matters.'], ['/settings', 'Your space, thoughtfully set.']]) {
@@ -327,7 +346,7 @@ try {
     assert.equal(await sample.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }
   assert.deepEqual(errors, []);
-  console.log('PASS local browser: dynamic Rp/comma input and caret editing, empty income category recovery/selection with retained draft, account/category creation, expense default, validation/draft, committed-lost retry across blur/access failure, concealed portals, conflict, income, transfer, edit/date/void, month empty state, 320px reflow, identity-change draft clearing, two isolated identities, private denial and shared single counting. Real SQL/RLS; fixture Auth adapter only.');
+  console.log('PASS local browser: id-ID Rp/dot input identical to display and caret editing, empty income category recovery/selection with retained draft, account/category creation, expense default, validation/draft, committed-lost retry across blur/access failure, concealed portals, conflict, income, transfer, edit/date/void, month empty state, 320px reflow, identity-change draft clearing, two isolated identities, private denial and shared single counting. Real SQL/RLS; fixture Auth adapter only.');
 } catch (error) {
   console.error(appOutput);
   for (const context of browser?.contexts() ?? []) for (const p of context.pages()) {

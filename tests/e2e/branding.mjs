@@ -20,6 +20,7 @@ try {
   await page.goto(`${origin}/sign-in`);
   assert.equal(await page.title(), 'Finance Planner — A little clarity');
   assert.match(await page.locator('meta[name="description"]').getAttribute('content'), /personal and shared workspaces/);
+  assert.equal(await page.getByRole('link', { name: 'Preview with sample data' }).getAttribute('href'), '/budgets', 'Sample link leads somewhere instead of looping to sign-in');
   const icons = await page.locator('link[rel="icon"], link[rel="apple-touch-icon"]').evaluateAll(links => links.map(link => link.href));
   assert.ok(icons.some(url => url.includes('favicon.ico'))); assert.ok(icons.some(url => url.includes('apple-icon.png')));
   for (const url of icons) assert.equal((await fetch(url)).status, 200);
@@ -29,6 +30,7 @@ try {
     await page.locator('.brand-icon').evaluateAll(images => Promise.all(images.map(image => image.decode())));
     assert.equal(await page.getByRole('link', { name: 'Finance Planner', exact: true }).isVisible(), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.evaluate(() => Promise.all([...document.images].filter(image => image.checkVisibility()).map(image => image.decode().catch(() => {})).concat(document.getAnimations().map(animation => animation.finished))));
     await page.screenshot({ path: `test-results/branding/sign-in-${width}.png`, fullPage: true });
     await page.goto(`${origin}/sign-up`);
     await page.locator('.brand-icon').evaluate(image => image.decode());

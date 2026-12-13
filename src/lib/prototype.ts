@@ -39,3 +39,23 @@ export function monthLabel(month: string): string {
 export function shortDate(value: string): string {
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "Asia/Jakarta" }).format(new Date(`${value}T12:00:00Z`));
 }
+
+export function dayLabel(value: string): string {
+  return new Intl.DateTimeFormat("en", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${value}T12:00:00Z`));
+}
+
+export function previousDate(value: string): string {
+  const date = new Date(`${value}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Whole percent of a positive total, rounded half up in bigint; null when a share would mislead. */
+export function percentOf(part: string, total: string): number | null {
+  const p = BigInt(part), t = BigInt(total);
+  if (t <= 0n || p < 0n) return null;
+  return Number((p * 200n + t) / (2n * t));
+}
+
+// Eight categorical hues, each at least 4.5:1 on white; assigned largest first.
+export const categoryColors = ["#0369a1", "#db2777", "#b45309", "#15803d", "#4338ca", "#0f766e", "#9f1239", "#475569"];

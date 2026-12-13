@@ -8,7 +8,7 @@
     "originalBytes": 1524802,
     "optimizedBytes": 603958,
     "kind": "lossless raster",
-    "use": "Reserved: welcome"
+    "use": "Sign-in and sign-up hero"
   },
   {
     "source": "Poster (1).svg",
@@ -19,7 +19,7 @@
     "originalBytes": 67226,
     "optimizedBytes": 64042,
     "kind": "vector",
-    "use": "First account"
+    "use": "Empty spending breakdown"
   },
   {
     "source": "Poster (2).svg",
@@ -41,7 +41,7 @@
     "originalBytes": 101816,
     "optimizedBytes": 97273,
     "kind": "vector",
-    "use": "Reserved: shared onboarding"
+    "use": "Shared workspace card"
   },
   {
     "source": "Poster (4).svg",
@@ -52,7 +52,7 @@
     "originalBytes": 62431,
     "optimizedBytes": 59760,
     "kind": "vector",
-    "use": "Reserved: savings care"
+    "use": "Personal workspace card"
   },
   {
     "source": "Poster (5).svg",
@@ -85,7 +85,7 @@
     "originalBytes": 45064,
     "optimizedBytes": 43333,
     "kind": "vector",
-    "use": "Reserved: calm placeholder"
+    "use": "Privacy curtain and not-found page"
   },
   {
     "source": "Poster (8).svg",
@@ -118,7 +118,7 @@
     "originalBytes": 78680,
     "optimizedBytes": 75275,
     "kind": "vector",
-    "use": "Unused: avoid distress in empty states"
+    "use": "Error states"
   },
   {
     "source": "Poster (11).svg",
@@ -129,6 +129,6 @@
     "originalBytes": 318362,
     "optimizedBytes": 57984,
     "kind": "lossless raster",
-    "use": "Unused: never imply empty data means no money"
+    "use": "Empty accounts"
   }
 ]

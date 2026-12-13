@@ -2,6 +2,8 @@
 
 Date: 2026-11-05. Planning only. No proposal below implies user approval or implementation.
 
+2026-12-13 update (owner UI/UX brief P0-3): amount boxes now format as `Rp2.600.000` (id-ID dots, negative `−Rp1.000`), identical to report display. Pasted comma-grouped input still normalizes; decimals, mixed separators and exponents stay rejected. Integer storage and validation unchanged; see tests/unit/amount-input.test.ts.
+
 2026-11-07 follow-up: user requests dynamic `Rp 2,600,000` amount-box formatting.
 Accepted for live transaction amounts and opening balances only; reports keep
 existing locale. Canonical integer storage and validation remain unchanged.

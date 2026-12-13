@@ -21,6 +21,8 @@ selection in a layout effect now completes before the next keystroke instead of
 applying an obsolete animation-frame position. Existing CRUD, retry, conflict
 and identity/privacy browser checks pass with both changes.
 
+2026-12-13 update (owner UI/UX brief P0-3): amount boxes now format as `Rp2.600.000` (id-ID dots, negative `−Rp1.000`), identical to report display. Pasted comma-grouped input still normalizes; decimals, mixed separators and exponents stay rejected. Integer storage and validation unchanged; see tests/unit/amount-input.test.ts.
+
 Follow-up fixes: live amount boxes format typing as `Rp 2,600,000`, including
 opening balances. Caret editing stays beside the edited digit. Explicit supported
 grouping/prefix normalization precedes integer validation; malformed pasted input

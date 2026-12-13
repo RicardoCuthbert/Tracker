@@ -9,6 +9,6 @@ export function ManagementForm({ operation, label, children }: { operation: 'cre
   return <form action={action} className="grid gap-3">
     <input type="hidden" name="operation" value={operation} />{children}
     <Button disabled={pending}>{pending ? 'Saving…' : label}</Button>
-    <p role="status" aria-live="polite">{state.message}</p>
+    <p role="status" aria-live="polite" className="form-status">{state.message}</p>
   </form>;
 }

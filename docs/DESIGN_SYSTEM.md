@@ -193,3 +193,54 @@ theme. Shared and personal empties retain explicit workspace context. Error,
 loading and financial calculations stay unchanged. See [inventory, usage map,
 screenshots and verification](VISUAL_IDENTITY.md). Reserved illustrations do not
 authorize future goals, onboarding or financial workflows.
+
+## Active system — UI/UX overhaul — 2026-12-13
+
+Owner brief [UI_UX_OVERHAUL_BRIEF.md](UI_UX_OVERHAUL_BRIEF.md) authorizes this local UI
+pass. This section is the **implemented** system and supersedes conflicting earlier
+proposals above, including the 2026-11-10 "no new animation" note and the motion line
+under *Interaction and system states*. Money, privacy and database rules are unchanged.
+Owner gates: G1 English copy (warmer, no technical words); G2 honest list titles, no
+client-side reversal (SQL proposal pending); G3 dark tokens only, no dark theme; G4
+`tw-animate-css` and `sonner` approved.
+
+**Tokens** live once in [globals.css](../src/app/globals.css) `:root` and map to Tailwind
+via `@theme inline`. Canvas `#f3f8fc`, surface `#fff`, sunken `#e8f1f8`, ink `#0b2a42`,
+ink-muted `#475a6d`, ink-subtle `#5d6f82`, line `rgb(11 42 66 / .1)`, sky `#0369a1`,
+action (hot pink) `#d91670`/hover `#be185d`, money-in `#047857`, warning `#a15c07`,
+danger `#b42318`. Radius 8 control / 12 card / 16 panel. Category colors: 8 hues in
+`categoryColors` (`src/lib/prototype.ts`), each ≥4.5:1 on white. One action color per
+screen; destructive actions use the danger variant, never hot pink.
+
+**Type.** Plus Jakarta Sans (next/font) for UI and every figure: designed in Jakarta,
+tabular numerals for IDR columns. Fraunces (SOFT, opsz axes) only for page h1, the
+auth lede and dialog titles. Weights 400/500/600. Amounts always `formatIDR`
+(`Rp2.600.000`, `−Rp1.000`); input and display formats are identical.
+
+**Motion.** One easing `cubic-bezier(.2,.8,.2,1)`; durations 120/180/240ms. Allowed:
+control color/opacity feedback, one page-content entrance (opacity only on headings,
+since a transform would trap the fixed add button), dialog scale, mobile sheet slide-up,
+skeleton shimmer, delayed privacy-curtain fade, toasts. Not allowed: counting balances,
+chart draw-in, parallax, looping decoration, bounce. `prefers-reduced-motion` removes all
+animation and transition.
+
+**Layout.** Live routes: Overview `/w/[id]`, Transactions `/w/[id]/transactions`,
+Accounts `/w/[id]/accounts`; month in `?month=` with prev/next and a month picker.
+Desktop ≥1024: sidebar + topbar (privacy badge, account menu). Below 1024: brand +
+workspace chip topbar, 4-item bottom nav, floating "Add transaction" button above it,
+transaction dialog as full-screen sheet. Ledger rows ≥60px (≤64), grouped by day with a
+day spent subtotal. Overview summary: closing-cash hero + income + net spending, then a
+one-line biggest-spend insight. 320px reflow verified.
+
+**Feedback.** Toasts (sonner) render inside `PrivateView`'s concealed container, only
+after `status === 'saved'`, dismissed on identity discard and when another financial
+dialog opens. Dropdown portals now use `PortalContainer`/`PortalConcealed`. The privacy
+curtain is branded (cat-at-rest illustration) with the same hide/recheck/discard behavior.
+
+**Illustrations.** Empty, error, not-found, auth and workspace cards use supplied art
+(see [inventory](../public/illustrations/inventory.json)). `empty-wallet` now marks "no
+accounts yet" by owner brief; it never replaces a numeric Rp0.
+
+Evidence: lint, typecheck, unit, PGlite DB, build, transactions and branding E2E in
+Chrome at 1440/1024/820/768/390/320 (see [agent.md](../agent.md) §10). Not verified:
+Safari/Firefox, screen readers, physical devices, hosted environment.

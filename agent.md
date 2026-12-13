@@ -1,7 +1,7 @@
 # Finance Planner — ledger proyek
 
-Diperbarui: **12 Desember 2026**. Bahasa: Indonesia (istilah teknis tetap Inggris).
-Base source: branch `main`, commit `f5910c8` (10 November 2026); belum ada commit baru.
+Diperbarui: **13 Desember 2026**. Bahasa: Indonesia (istilah teknis tetap Inggris).
+Base source: branch `main`, commit `f866e27`; overhaul UI/UX 13 Desember **belum di-commit**.
 Repo: [RicardoCuthbert/Tracker](https://github.com/RicardoCuthbert/Tracker).
 Folder asal: `C:\Users\Ricardo Cuthbert\Downloads\Finance Planner`.
 
@@ -39,7 +39,8 @@ dalam lingkup lokal. MVP keseluruhan belum selesai. Tidak ada checklist ROADMAP 
 - `/workspaces` dan `/w/[workspaceId]` memakai jalur Supabase sungguhan; berjalan atau
   tidaknya bergantung pada SQL dan konfigurasi Auth di hosted.
 - Budgets, goals, settings masih **sample prototype**, sengaja tidak di navigasi live.
-- Cek lokal lulus ulang pada 12 Desember (lihat bagian 10). Itu bukan bukti hosted
+- Overhaul UI/UX (brief 13 Des) selesai lokal: token, font, motion, form cepat, toast, route terpisah.
+- Cek lokal lulus ulang pada 13 Desember (lihat bagian 10). Itu bukan bukti hosted
   Auth/RLS atau kesiapan produksi.
 - Tidak ada bukti deployment Vercel. Jangan pakai keuangan nyata sebelum gate rilis M10.
 
@@ -65,14 +66,14 @@ konkret untuk setup manual. Tanyakan dulu bila ada yang ambigu.
 | Area | Implemented | Belum |
 |---|---|---|
 | Perencanaan | Product, domain rules, decisions, roadmap, aturan agen | Disposisi gate operasional/lifecycle, acceptance MVP penuh |
-| Frontend | Shell desktop/mobile, shadcn, IDR, state loading/error/empty | Uji pengguna, screen reader, perangkat fisik, lintas browser |
+| Frontend | Overhaul 13 Des: token tunggal, Plus Jakarta Sans + Fraunces, motion terbatas, form chip cepat, toast sonner, FAB + sheet mobile, route Overview/Transactions/Accounts, curtain privasi bergambar | Uji pengguna, screen reader, perangkat fisik, lintas browser, dark theme (G3: token saja) |
 | Database | 4 migration lokal; ledger, RLS, constraints, audit, operasi atomik | Sertifikasi katalog/migration history hosted |
 | Auth | Email signup/sign-in, konfirmasi email, Google OAuth, sign-out, session guards | Hosted email delivery, OAuth refresh/expiry, recovery/MFA |
 | Workspace | Personal provisioning; shared create, invite UUID, acceptance eksplisit | Leave/remove/ownership transfer/deletion |
 | Akun | Create cash/bank/e-wallet/savings dengan signed opening balance (termasuk nol) | Edit/archive/history akun |
 | Kategori | Create income/expense; Uncategorized expense; nested create saat entry | Rename/archive |
 | Transaksi | Create/edit income, expense, transfer; kategori, tanggal, notes, void beralasan | Refund/correction UI; ganti jenis saat edit (sengaja via void/re-entry) |
-| Daftar | Filter bulan, keyset pagination 50 baris | Search teks, filter account/category/type/date range |
+| Daftar | Filter bulan + month picker, grup per hari, keyset pagination 50 baris (urutan tanggal naik; usulan SQL newest-first belum dikerjakan) | Search teks, filter account/category/type/date range |
 | Overview | Income, gross/refund/net spending, closing cash, donut kategori seluruh bulan + tabel eksak | Budgets live, trend historis live, performance acceptance |
 | Budgets/goals/settings | Halaman sample; SQL budget/goal/reservation sudah ada | Write UI live dan acceptance (M07/M08) |
 | Branding | Audit 12 aset, optimasi, logo kucing, ikon, metadata, EmptyState | Lisensi aset belum ditetapkan |
@@ -87,7 +88,7 @@ Versi dari [package.json](package.json); bukan rekomendasi upgrade. Instal denga
 | Runtime | Node.js 24 LTS (terakhir dicek: `v24.22.0`, npm `11.19.1`) |
 | Framework | Next.js App Router `16.4.5` (Webpack), React/React DOM `19.3.1` |
 | Bahasa | TypeScript strict `^5.9.3` |
-| UI | Tailwind CSS `4.3.4`, shadcn/ui (`radix-ui ^1.4.0`), Lucide |
+| UI | Tailwind CSS `4.3.4`, shadcn/ui (`radix-ui ^1.4.0`), Lucide, `tw-animate-css ^1.4.0`, `sonner ^2.0.8` (toast); next/font: Plus Jakarta Sans, Fraunces (build butuh jaringan) |
 | Chart | Recharts `3.10.1` + tabel eksak |
 | Backend | Supabase PostgreSQL + Auth + RLS; `@supabase/ssr ^0.12.7`, `@supabase/supabase-js ^2.119.0` |
 | Testing | Node test runner, PGlite `^0.5.15`, `pg ^8.23.1`; Playwright eksternal untuk browser |
@@ -106,7 +107,7 @@ mengubah laporan menjadi agregat satu halaman.
 | Lokasi | Fungsi |
 |---|---|
 | [src/app](src/app/) | Routes/layouts, Auth boundaries, CSS, metadata, ikon |
-| [live workspace page](src/app/(live)/w/[workspaceId]/page.tsx) | Overview, akun, kategori, transaksi, pagination |
+| [live workspace page](src/app/(live)/w/[workspaceId]/page.tsx) | Overview; data dimuat di [workspace-data.tsx](src/app/(live)/w/[workspaceId]/workspace-data.tsx), juga untuk `transactions/` dan `accounts/` |
 | [workspace discovery](src/app/(live)/workspaces/page.tsx) | Daftar workspace dan sharing |
 | [src/features/transactions](src/features/transactions/) | Forms, amount input, validasi, Server Action, write command |
 | [src/features/workspaces](src/features/workspaces/) | LiveShell, Auth/sharing forms, session/privacy/recheck |
@@ -120,8 +121,8 @@ mengubah laporan menjadi agregat satu halaman.
 | [supabase/migrations](supabase/migrations/) | SQL berversi; jangan ubah migration yang sudah diterapkan |
 
 Route live: `/sign-in`, `/sign-up`, `/auth/callback`, `/auth/ready`, `/workspaces`,
-`/w/[workspaceId]`. `/`, `/accounts`, `/transactions` redirect ke discovery. Navigasi
-Overview/Transactions/Accounts live memakai anchor di workspace yang sama. `/budgets`,
+`/w/[workspaceId]`, `/w/[workspaceId]/transactions`, `/w/[workspaceId]/accounts` (bulan via `?month=`).
+`/`, `/accounts`, `/transactions` redirect ke discovery. `/budgets`,
 `/goals`, `/settings` dan monthly line chart masih sample.
 
 `src/lib/domain/*` di planning docs masih usulan, belum ada. Cari implementasi aktual
@@ -176,7 +177,7 @@ tidak mencatat riwayat migration CLI). Perubahan remote/config/deploy butuh izin
 - IDR rupiah utuh; `bigint` di PostgreSQL/TypeScript, integer string di JSON. Tanpa float
   atau rounding diam-diam. Maksimum per amount Rp1 triliun; agregat tetap eksak.
 - Entry baru default expense, amount positif. Opening boleh signed atau nol. Input live
-  memformat `Rp 2,600,000`; laporan locale `id-ID`. Desimal, malformed, exponent,
+  memformat `Rp2.600.000` (identik tampilan, titik ribuan); laporan locale `id-ID`. Desimal, malformed, exponent,
   NaN/Infinity ditolak, bukan dibersihkan.
 - Economic date `YYYY-MM-DD`, timezone finansial **Asia/Jakarta**, audit instant UTC.
   Host/chat timezone bukan penentu bulan. Transaksi/opening di masa depan ditolak.
@@ -215,7 +216,8 @@ adalah iterasi lama). Rujukan: bagian pembaruan di [DESIGN_SYSTEM](docs/DESIGN_S
 - EmptyState tidak mengganti nominal **Rp0**; empty data ≠ tidak punya uang.
 - Donut tidak memaksa nilai negatif/unsafe; tabel eksak tetap ada.
 - Screenshot portabel di [artifacts/branding](artifacts/branding/); `test-results/` diabaikan Git.
-- Belum ada dark theme penuh, artwork AI pengganti atau animasi baru. Lisensi distribusi
+- Sistem aktif: bagian "Active system — 2026-12-13" di DESIGN_SYSTEM (motion terbatas diizinkan).
+  Belum ada dark theme penuh atau artwork AI pengganti. Lisensi distribusi
   aset/proyek belum ditetapkan; jangan mengarang izin.
 
 ## 9. Setup dan commands
@@ -263,15 +265,15 @@ absolute path `index.mjs`, `CHROME_PATH` = executable Chrome. Native concurrency
 
 | Check | Tanggal | Hasil |
 |---|---|---|
-| Lint | 12 Des | Pass |
-| Typecheck | 12 Des | Pass; 16 RPC contracts cocok dengan migration lokal |
-| Unit | 12 Des | 37 pass |
-| Database (PGlite) | 12 Des | 18 pass; 1 skip (native multi-connection, butuh `TEST_DATABASE_URL`) |
-| Build | 12 Des | Pass |
-| Financial E2E | 12 Des | Pass; dua identitas fixture, CRUD, retry/conflict, isolation, draft/portal privacy |
-| Branding E2E | 12 Des | Pass di Chrome; 1440/1024/768/390/320px |
+| Lint | 13 Des | Pass |
+| Typecheck | 13 Des | Pass; 16 RPC contracts cocok dengan migration lokal |
+| Unit | 13 Des | 40 pass |
+| Database (PGlite) | 13 Des | 18 pass; 1 skip (native multi-connection, butuh `TEST_DATABASE_URL`) |
+| Build | 13 Des | Pass |
+| Financial E2E | 13 Des | Pass; + toast setelah saved, FAB/sheet mobile, month nav, baris ≤64px, curtain bergambar |
+| Branding E2E | 13 Des | Pass di Chrome 158; 1440/1024/768/390/320px |
 | HTTP integration | 10 Nov | Pass; redirect, no-store, callback, signed-out action ditolak |
-| Local credential scan | 10 Nov | Pass; heuristik, bukan sertifikasi absolut |
+| Local credential scan | 13 Des | Pass (0 kandidat; 76 source, 53 bundle); heuristik |
 
 Browser tests memakai Auth/HTTP adapter lokal + ledger SQL/RLS nyata, bukan hosted Auth.
 Belum tercakup: dua browser hosted, Google consent/refresh/expiry, email delivery, native
@@ -321,6 +323,37 @@ Format:
 - Keputusan pemilik: (bila ada)
 - Sisa/blocker: (bila ada)
 ```
+
+### 2026-12-13 · Codex · Publikasi UI/UX
+- Diubah: overhaul UI/UX dan dokumen terkait; commit `minor changes in ui`, dipush ke GitHub.
+- Bukti: `git diff --check` pass; tes runtime tidak dijalankan ulang (hasil tercatat di log overhaul).
+- Keputusan pemilik: commit dan push diminta langsung.
+
+### 2026-12-13 · Claude Code · Overhaul UI/UX (brief UI_UX_OVERHAUL_BRIEF)
+- Diubah (belum di-commit): `globals.css` (token tunggal, motion), `layout.tsx` (font),
+  forms/ledger/overview/accounts/transactions/workspaces/auth/loading/error/not-found,
+  PrivateView (curtain bergambar + Toaster di dalam container tersembunyi), dropdown portal
+  privacy-aware, amount input `Rp2.600.000`, helper `dayLabel`/`percentOf`/`categoryColors`,
+  `ledger-days.ts`; string pesan di write/validation/actions saja. Dependency: `sonner`,
+  `tw-animate-css`. Tes E2E diperbarui (asersi perilaku dipertahankan/ditambah).
+  `docs/DESIGN_SYSTEM.md` bagian aktif 2026-12-13. `supabase/`, `src/lib/supabase/` tidak berubah.
+- Bukti (lokal): lint, typecheck, unit 40/40, PGlite 18 pass/1 skip, build, audit:local,
+  E2E transactions + branding (Chrome 158) pass; screenshot 1440/1024/820/768/390/320 ditinjau.
+- Keputusan pemilik: G1 English; G2 judul jujur + usulan SQL; G3 token saja; G4 sonner + tw-animate-css.
+- Sisa/blocker: usulan SQL `read_transactions` newest-first (keyset turun); jenis akun tidak
+  diekspos decoder (ikon ditebak dari nama); HTTP integration, Safari/Firefox, screen reader,
+  perangkat fisik belum dicek. ROADMAP tidak dicentang.
+
+### 2026-12-13 · Claude Code · Brief perbaikan UI/UX
+- Diubah (belum di-commit): `docs/UI_UX_OVERHAUL_BRIEF.md` (prompt untuk AI coding agent:
+  diagnosis "kaku", temuan P0–P2, arah desain, gate G1–G4, acceptance, verifikasi);
+  `.claude/launch.json` (dev server). Source tidak berubah.
+- Bukti: audit kode + build produksi lokal dengan fixture Auth/ledger sintetis (1440px, 390px).
+  Temuan utama: "Saved to Supabase", curtain "Verifying access…" polos saat blur, format input
+  `Rp 35,000` vs tampilan `Rp35.000`, link sample sign-in loop, Void berwarna aksi utama.
+  Tes tidak dijalankan.
+- Sisa/blocker: gate pemilik G1 bahasa (O08), G2 urutan transaksi (butuh SQL), G3 dark mode,
+  G4 dependency `tw-animate-css`/`sonner`.
 
 ### 2026-12-12 · Codex · Commit audit UI/UX
 - Diubah: commit perubahan UI transaksi, sign-in, mobile, tes E2E, dan ledger; lihat riwayat Git.

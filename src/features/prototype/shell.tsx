@@ -47,7 +47,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <header className="topbar"><div className="topbar-left">{workspace === "personal" ? <LockKeyhole size={16} aria-hidden="true" /> : <Users size={16} aria-hidden="true" />}<span className="small muted">{workspace === "personal" ? "Your personal space" : "Your shared space"}</span></div><BrandLogo href="/" /><span className="prototype-badge"><span className="prototype-dot" />Warm Ledger · Frontend prototype</span><span className="topbar-identity small">Cuthbert <span className="muted">/ Demo</span></span></header>
       <main id="main-content" className="content" tabIndex={-1}>
         <div className="mobile-workspace"><WorkspaceSwitcher /></div>
-        <div className="mock-note"><FlaskConical size={16} aria-hidden="true" /><span>Sample data only. No bank connection, authentication or saved financial records.</span></div>
+        <div className="mock-note"><FlaskConical size={16} aria-hidden="true" /><span>Preview with sample data. Nothing here is real money or saved. <a className="underline underline-offset-4" href="/sign-in">Sign in to your workspace</a></span></div>
         <div key={workspace}>{children}</div>
         <PreviewTools />
         <p className="page-footer"><ShieldCheck size={16} aria-hidden="true" />Made for a more considered relationship with money.</p>

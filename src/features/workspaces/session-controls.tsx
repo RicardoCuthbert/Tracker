@@ -5,7 +5,7 @@ import { signOut } from '@/app/auth/actions';
 import { Button } from '@/components/ui/button';
 import { sessionChannel } from './privacy';
 
-function invalidateOtherWindows() {
+export function invalidateOtherWindows() {
   if (typeof BroadcastChannel === 'undefined') return;
   const channel = new BroadcastChannel(sessionChannel);
   channel.postMessage('recheck'); channel.close();

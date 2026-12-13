@@ -1,9 +1,13 @@
 'use client';
 
 import { useCallback, useState, useSyncExternalStore } from 'react';
+import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
+import { toast, Toaster } from 'sonner';
 import { sessionChannel, watchPrivateView } from './privacy';
 import { PortalContainer, PortalConcealed } from '@/components/ui/portal-container';
+import { Button } from '@/components/ui/button';
+import { AppIcon } from '@/components/brand/brand-logo';
 import { recheckPrivateAccess } from './recheck';
 
 export function PrivateView({ children, verification, actor }: { children: React.ReactNode; verification: string; actor: string }) {
@@ -27,11 +31,11 @@ export function PrivateView({ children, verification, actor }: { children: React
     catch { result = 'unavailable'; }
     if (result === 'allowed') { setHidden(false); setUnavailable(false); setStale(true); }
     else if (result === 'unavailable') setUnavailable(true);
-    else { setDiscarded(true); router.refresh(); }
+    else { setDiscarded(true); toast.dismiss(); router.refresh(); }
   }, [actor, container, pathname, router]);
   const subscribe = useCallback((notify: () => void) => {
     const hide = () => { setHidden(true); notify(); };
-    const recheck = () => { setDiscarded(true); hide(); router.refresh(); };
+    const recheck = () => { setDiscarded(true); toast.dismiss(); hide(); router.refresh(); };
     const cleanup = watchPrivateView(window, document, hide, () => { void resume(); });
     const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(sessionChannel) : null;
     if (channel) channel.onmessage = recheck;
@@ -41,7 +45,17 @@ export function PrivateView({ children, verification, actor }: { children: React
   const active = useSyncExternalStore(subscribe,
     () => document.hasFocus() && document.visibilityState === 'visible', () => false);
   const concealed = hidden || !active;
-  return <>{concealed && <div role="status"><p>{unavailable ? 'Access verification unavailable. Your draft is concealed.' : 'Verifying access…'}</p>{unavailable && <button onClick={() => { void resume(); }}>Retry access verification</button>}</div>}
-    {!concealed && stale && <p role="status">Access verified. Displayed records may have changed while away; saves check revisions. Reload after resolving your draft to refresh all records.</p>}
-    <PortalConcealed.Provider value={concealed}><PortalContainer.Provider value={container ?? undefined}><div ref={setContainer} hidden={concealed} inert={concealed}>{discarded ? null : children}</div></PortalContainer.Provider></PortalConcealed.Provider></>;
+  return <>{concealed && <div className="privacy-curtain">
+      <Image src="/illustrations/cat-at-rest.svg" alt="" width={200} height={150} unoptimized />
+      <div role="status" className="grid gap-2">
+        <p className="curtain-title">{unavailable ? 'We couldn’t confirm your access' : 'Your finances are hidden'}</p>
+        <p>{unavailable ? 'Your draft stays hidden until we can check again.' : 'Finance Planner hides your money while this window is in the background.'}</p>
+      </div>
+      <Button onClick={() => { void resume(); }}>{unavailable ? 'Try again' : 'Show my finances'}</Button>
+      <span className="inline-flex items-center gap-2 small muted mt-4"><AppIcon />Finance Planner</span>
+    </div>}
+    {!concealed && stale && <p role="status" className="stale-banner">Welcome back. Records may have changed while you were away; saves still check for conflicts. Reload after finishing your draft.</p>}
+    <PortalConcealed.Provider value={concealed}><PortalContainer.Provider value={container ?? undefined}><div ref={setContainer} hidden={concealed} inert={concealed}>
+      {discarded ? null : <>{children}<Toaster position="top-center" offset={16} mobileOffset={16} closeButton={false} /></>}
+    </div></PortalContainer.Provider></PortalConcealed.Provider></>;
 }
