@@ -7,18 +7,18 @@ import { accountIcon, categoryIcon } from '@/features/transactions/icons';
 import { LiveShell } from './live-shell';
 import { MonthNav } from './month-nav';
 
-// Labels quoted in SHARED_VISIBILITY.md are kept verbatim.
-const scope = 'Hanya akun yang ditandai terlihat';
-const nothingShown = 'Belum ada akun yang ditampilkan. Tandai akun di workspace personal.';
-const typeLabel: Record<SharedEntry['type'], string> = { income: 'Income', expense: 'Expense', refund: 'Refund', correction: 'Koreksi',
-  top_up: 'Top-up', move_out: 'Pindah keluar', internal: 'Transfer' };
+// English labels for SHARED_VISIBILITY.md's quoted ones (O08 language choice still open).
+const scope = 'Only accounts marked visible';
+const nothingShown = 'No accounts shown yet. Mark accounts as visible in your personal workspace.';
+const typeLabel: Record<SharedEntry['type'], string> = { income: 'Income', expense: 'Expense', refund: 'Refund', correction: 'Correction',
+  top_up: 'Top-up', move_out: 'Moved out', internal: 'Transfer' };
 const kindLabel = (kind: string) => kind === 'e-wallet' ? 'E-wallet' : kind.charAt(0).toUpperCase() + kind.slice(1);
 const add = (...values: string[]) => values.reduce((sum, v) => sum + BigInt(v), 0n).toString();
 
 function Totals({ totals }: { totals: SharedTotals }) {
   const rows: [string, string, boolean?][] = [['Income', totals.income], ['Top-up', totals.topUp], ['Spent', totals.grossExpenses],
-    ['Refunds', totals.refunds], ['Net spending', totals.netSpending, true], ['Pindah keluar', totals.moveOut], ['Koreksi', totals.corrections]];
-  return <dl className="shared-totals">{rows.filter(([label, value]) => !['Pindah keluar', 'Koreksi'].includes(label) || value !== '0')
+    ['Refunds', totals.refunds], ['Net spending', totals.netSpending, true], ['Moved out', totals.moveOut], ['Correction', totals.corrections]];
+  return <dl className="shared-totals">{rows.filter(([label, value]) => !['Moved out', 'Correction'].includes(label) || value !== '0')
     .map(([label, value, strong]) => <div key={label} className={strong ? 'strong' : undefined}><dt>{label}</dt><dd>{formatIDR(value)}</dd></div>)}</dl>;
 }
 
@@ -79,7 +79,7 @@ export function SharedOverview({ email, w, range, today, workspace, view }: {
     </div>
     <p className="insight-line shared-scope"><Eye size={16} aria-hidden="true" /><span><strong>{scope}</strong>. Each of you records money in your personal workspace; nothing here can be edited.</span></p>
     {!view.members.some(m => m.accounts.length > 0)
-      ? <section className="panel"><EmptyState illustration="shared" heading="h2" title="Belum ada akun yang ditampilkan." description="Tandai akun di workspace personal." /></section>
+      ? <section className="panel"><EmptyState illustration="shared" heading="h2" title="No accounts shown yet." description="Mark accounts as visible in your personal workspace." /></section>
       : <div className="grid gap-6">
         <section className="summary enter-late" aria-label={`Combined totals. ${scope}`}>
           <div className="summary-hero"><p className="summary-label"><Wallet size={16} aria-hidden="true" />Visible balance</p>
@@ -90,8 +90,8 @@ export function SharedOverview({ email, w, range, today, workspace, view }: {
           <div><p className="summary-label"><ArrowUpRight size={16} aria-hidden="true" />Net spending</p><p className="stat-amount">{formatIDR(c.netSpending)}</p>
             <p className="small muted">{c.refunds === '0' ? 'Expenses this month' : `${formatIDR(c.grossExpenses)} spent, ${formatIDR(c.refunds)} refunded`}</p></div>
         </section>
-        {(c.moveOut !== '0' || c.corrections !== '0') && <p className="insight-line">Not income or spending:{c.moveOut !== '0' && <> Pindah keluar <strong>{formatIDR(c.moveOut)}</strong></>}
-          {c.corrections !== '0' && <> · Koreksi <strong>{formatIDR(c.corrections)}</strong></>}</p>}
+        {(c.moveOut !== '0' || c.corrections !== '0') && <p className="insight-line">Not income or spending:{c.moveOut !== '0' && <> Moved out <strong>{formatIDR(c.moveOut)}</strong></>}
+          {c.corrections !== '0' && <> · Correction <strong>{formatIDR(c.corrections)}</strong></>}</p>}
         <section className="panel" aria-labelledby="shared-categories-heading">
           <div className="panel-heading"><div><h2 id="shared-categories-heading">Where the money went</h2><p className="small muted">Net spending by category, both of you</p></div></div>
           {breakdown.length === 0 ? <EmptyState illustration="pencil" title={hasSpending ? 'Spending and refunds balance out' : 'No spending to show'}

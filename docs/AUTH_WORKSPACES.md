@@ -26,11 +26,11 @@ Implementation plan:
 ## Shared monitor — 2026-12-13
 
 [SHARED_VISIBILITY](SHARED_VISIBILITY.md) (SV1–SV12, migration 005) changes what a shared membership
-shows: only accounts each member marks "Tampilkan ke partner", through `read_shared_view`. Membership
+shows: only accounts each member marks "Show to partner", through `read_shared_view`. Membership
 still never grants RLS access to another person's ledger rows; revoking it closes the monitor both ways
 at once. The shared workspace is read-only (no add/edit/void controls; Transactions/Accounts routes
 redirect to its overview). Invitation and acceptance are unchanged; the invitation copy now reads
-"Partner hanya melihat akun yang masing-masing tandai terlihat."
+"Your partner sees only the accounts each of you marks as visible." (English since slice 1/E1, 2026-12-13)
 
 ## Supabase Dashboard and migration setup
 
@@ -111,7 +111,7 @@ Installed Next.js 16.4.5 Server Actions/cookies guides were read before implemen
 - `src/lib/supabase/credentials.ts`, `finance.ts`.
 - `src/features/workspaces/actions.ts`, `auth-form.tsx`, `management-form.tsx`, `views.tsx`; live `workspaces/page.tsx`.
 - `tests/db/database.test.mjs`, new `workspaces.test.mjs`; `tests/unit/finance-reader.test.ts`, new `credentials.test.ts`; `scripts/http-smoke.mjs`.
-- This document plus PRODUCT, DOMAIN_RULES, DECISIONS, DATABASE, DATABASE_PLAN, ROADMAP and INTEGRATION_AUDIT updates.
+- This document plus PRODUCT, DOMAIN_RULES, DECISIONS, DATABASE and ROADMAP updates.
 
 Pre-existing AGENTS.md changes preserved. No commit, push or deployment.
 

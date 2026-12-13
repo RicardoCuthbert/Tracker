@@ -187,11 +187,11 @@ npm run audit:local
 | --- | --- |
 | `npm run test:e2e` | Setelah build; Auth/HTTP lokal, ledger SQL/RLS, dua identitas sintetis, CRUD, retry/conflict, privacy dan reflow. Port 3142/3143 |
 | `node tests/e2e/branding.mjs` | Setelah build; logo/ikon, aset, empty states, navigasi dan lima lebar layar. Port 3144 |
-| `npm run test:integration` | Jalankan preview production pada port 3131 dahulu; guards, redirects, cache headers dan penolakan action tanpa autentikasi |
+| `npm run test:integration` | Jalankan preview production pada port 3131 dahulu; guards, redirects, cache dan security headers, penolakan action tanpa autentikasi |
 | `npm run db:types` | Regenerasi kontrak RPC; `typecheck` memeriksa kesesuaiannya |
 | `npm run audit:staging` | Audit discovery hosted read-only; gagal bila signature RPC yang diperlukan belum tersedia |
 
-Browser suite memerlukan Playwright/browser yang sudah terpasang. Jika tidak ter-resolve, set `PLAYWRIGHT_MODULE` ke path absolut `index.mjs`; `CHROME_PATH` opsional menunjuk executable Chrome. Tidak ada dependency Playwright di package aplikasi. Hasil run tersimpan di `test-results/` yang diabaikan Git.
+Playwright `1.66.0` adalah devDependency (terpasang lewat `npm ci`). Browser-nya dipasang sekali: `npx playwright install chromium`, atau pakai Chrome yang sudah ada dengan `CHROME_PATH` (mis. `C:\Program Files\Google\Chrome\Application\chrome.exe`). `PLAYWRIGHT_MODULE` tetap opsional untuk memakai instalasi Playwright lain. Browser suite tidak dijalankan di CI. Hasil run tersimpan di `test-results/` yang diabaikan Git.
 
 Tes database default memakai PGlite dengan role PostgreSQL/RLS sesungguhnya. Pemeriksaan multi-connection membutuhkan `TEST_DATABASE_URL` ke cluster loopback khusus fixture; tanpa itu satu tes concurrency dilewati. Persyaratan lengkap: [DATABASE.md](docs/DATABASE.md).
 
@@ -202,6 +202,10 @@ npm run start -- --port 3131
 ```
 
 Jalankan `npm run test:integration` dari terminal kedua.
+
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) menjalankan `npm ci`, lint, typecheck, unit, `test:db` dan build pada Node 24 setiap push dan pull request, tanpa secret. Tanpa env Supabase, build tetap lulus; halaman Auth tampil sebagai belum dikonfigurasi dan tidak ada layanan hosted yang dihubungi.
+
+Security headers (semua route, dari [next.config.ts](next.config.ts)): `Content-Security-Policy-Report-Only` (laporan hanya di console browser; belum di-enforce), `X-Frame-Options: DENY`, `Referrer-Policy`, `X-Content-Type-Options`, `Permissions-Policy`, HSTS. `form-action` mengizinkan origin Supabase dari `NEXT_PUBLIC_SUPABASE_URL` saat build dan Google untuk OAuth.
 
 </details>
 
@@ -216,7 +220,7 @@ Jalankan `npm run test:integration` dari terminal kedua.
 | Workspace tidak bisa diakses | Identitas terverifikasi dan membership aktif; undangan pending belum memberi akses |
 | Konflik saat edit | Reload data terbaru sebelum mengirim command baru |
 | Hasil save belum pasti | Gunakan retry command yang sama dari UI agar transaksi tidak digandakan |
-| Playwright tidak ditemukan | Instalasi browser tooling terpisah atau `PLAYWRIGHT_MODULE` dan `CHROME_PATH` |
+| Playwright/browser tidak ditemukan | `npm ci`, lalu `npx playwright install chromium` atau `CHROME_PATH` |
 | Concurrency test skipped | Siapkan database lokal terisolasi sesuai kontrak `TEST_DATABASE_URL` |
 
 </details>
@@ -232,7 +236,7 @@ Jalankan `npm run test:integration` dari terminal kedua.
 | Menyiapkan database dan identitas | [Database](docs/DATABASE.md) · [Auth & workspaces](docs/AUTH_WORKSPACES.md) |
 | Memahami transaksi dan UX live | [Transaction management](docs/TRANSACTION_MANAGEMENT.md) · [UX review](docs/UX_REVIEW_2026-11-08.md) |
 | Melihat brand dan pemetaan ilustrasi | [Visual identity](docs/VISUAL_IDENTITY.md) · [Asset inventory](public/illustrations/inventory.json) |
-| Membaca evidence dan blocker | [Milestone review](docs/MILESTONE_REVIEW_2026-11-10.md) · [Integration audit](INTEGRATION_AUDIT.md) |
+| Membaca batasan dan status | [Roadmap](docs/ROADMAP.md) · [Auth and workspace status](docs/AUTH_WORKSPACES.md) |
 | Menelusuri desain awal | [Historical frontend prototype](docs/FRONTEND_PROTOTYPE.md) |
 
 Untuk kontribusi, gunakan branch terpisah, batasi perubahan pada scope yang disepakati, dan sertakan tes untuk uang, privasi, atau concurrency. Laporkan masalah melalui [GitHub Issues](https://github.com/RicardoCuthbert/Tracker/issues) dengan langkah reproduksi dan pesan error tanpa credential maupun data keuangan pribadi.

@@ -136,14 +136,14 @@ try {
     await dialog.waitForElementState('hidden');
     await toast.filter({ hasText: text }).last().waitFor();
   };
-  const save = async () => {
+  const save = async text => {
     if (page.viewportSize().width < 768) {
       await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running'));
       const sheet = await page.getByRole('dialog').last().boundingBox();
       assert.ok(sheet && sheet.x === 0 && sheet.y === 0 && sheet.width === page.viewportSize().width && sheet.height === page.viewportSize().height,
         'Mobile entry stays inside its full-screen sheet');
     }
-    await closesWithToast(() => page.getByRole('dialog').last().getByRole('button', { name: 'Save', exact: true }).click());
+    await closesWithToast(() => page.getByRole('dialog').last().getByRole('button', { name: 'Save', exact: true }).click(), text);
   };
   for (const [name, opening] of [['Fixture Cash', '1.000.000'], ['Fixture Savings', '0']]) {
     await page.getByRole('button', { name: 'Add account', exact: true }).click();
@@ -202,7 +202,7 @@ try {
   assert.equal(await page.getByLabel('Amount', { exact: true }).inputValue(), 'Rp300.000');
   await background.close();
   await closesWithToast(() => page.getByRole('button', { name: 'Try saving again' }).click(), /Expense saved/);
-  assert.equal(await page.locator('.ledger-row').count(), 1);
+  assert.equal(await page.locator('.ledger-rows .ledger-row').count(), 1);
   await page.locator('button.ledger-row').filter({ hasText: 'Fixture groceries' }).click();
   await page.getByLabel('Amount', { exact: true }).fill('250.000');
   const current = (await rpcAs(users[0], 'read_transactions', [w, `${month}-01`, `${Number(month.slice(0, 4)) + 1}-01-01`]))[0];
@@ -300,7 +300,7 @@ try {
   await rpcAs(users[1], 'accept_invite', [invite]);
   // SHARED_VISIBILITY: shared is a read-only monitor of accounts each person marks visible.
   await page.bringToFront(); await page.goto(`${origin}/w/${shared}`);
-  await page.getByRole('heading', { name: 'Belum ada akun yang ditampilkan.', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'No accounts shown yet.', exact: true }).waitFor();
   await page.locator('.empty-illustration').first().evaluate(image => image.decode());
   await page.screenshot({ path: 'test-results/branding-shared-empty-mobile.png', fullPage: true });
   const writeControls = target => target.getByRole('button', { name: /^(Add|Save|Remove)/ }).count();
@@ -308,13 +308,13 @@ try {
   await page.goto(`${origin}/w/${shared}/transactions`); await page.waitForURL(new RegExp(`/w/${shared}\\?month=`));
   await page.goto(`${origin}/w/${w}/accounts`);
   const toggleVisibility = async () => {
-    await page.getByRole('button', { name: /^Fixture Cash, .*Change partner visibility$/ }).click();
-    await page.getByRole('switch', { name: 'Tampilkan ke partner' }).click(); await save();
+    await page.getByRole('button', { name: /^Fixture Cash, .*Edit account$/ }).click();
+    await page.getByRole('switch', { name: 'Show to partner' }).click(); await save(/partner can see this account|private again/);
   };
   await toggleVisibility();
   await page.getByText('Shown to partner', { exact: true }).waitFor();
   await second.bringToFront(); await second.goto(`${origin}/w/${shared}`);
-  await second.getByText('Hanya akun yang ditandai terlihat', { exact: true }).first().waitFor();
+  await second.getByText('Only accounts marked visible', { exact: true }).first().waitFor();
   const partnerView = await second.locator('body').innerText();
   assert.match(partnerView, /Fixture Cash/); assert.doesNotMatch(partnerView, /Fixture Savings/);
   assert.equal(await writeControls(second), 0);
@@ -323,8 +323,47 @@ try {
   await second.screenshot({ path: 'test-results/shared-monitor-320.png', fullPage: true });
   await assert.rejects(() => rpcAs(users[1], 'save_transaction', [shared, randomUUID(), JSON.stringify({ amount: '1', account_id: randomUUID() }), 0]), e => e.code === '42501');
   await page.bringToFront(); await toggleVisibility();
-  await second.reload(); await second.getByText('Hanya akun yang ditandai terlihat', { exact: true }).first().waitFor();
+  await second.reload(); await second.getByText('Only accounts marked visible', { exact: true }).first().waitFor();
   assert.doesNotMatch(await second.locator('body').innerText(), /Fixture Cash/, 'Unflagging hides the account immediately');
+  // Demo Day step 4 (REMEDIATION_PLAN §6): fix a typo, archive an empty account, refuse one that still holds money.
+  await page.getByRole('button', { name: 'Add account', exact: true }).click();
+  await page.getByLabel('Account name', { exact: true }).fill('BCA Tabungn');
+  await page.getByLabel('Opening date', { exact: true }).fill('2026-01-01'); await save();
+  await page.getByRole('button', { name: /^BCA Tabungn, .*Edit account$/ }).click();
+  await page.getByLabel('Account name', { exact: true }).fill('BCA Tabungan'); await save(/Account updated/);
+  await page.getByRole('button', { name: /^BCA Tabungan, Rp\s?0, private\. Edit account$/ }).click();
+  await page.getByRole('switch', { name: 'Archive this account' }).click(); await save(/Account archived/);
+  await page.getByRole('button', { name: /^BCA Tabungan, .*, archived\. Edit account$/ }).waitFor();
+  await page.getByRole('button', { name: /^Fixture Cash, .*Edit account$/ }).click();
+  assert.equal(await page.getByRole('switch', { name: 'Archive this account' }).isDisabled(), true, 'An account holding money cannot be archived');
+  await page.getByRole('dialog').getByText(/^Move or correct the remaining balance first\. Balance: Rp[\d.]+\.$/).waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: 'Fixture Salary. Edit category', exact: true }).click();
+  await page.getByRole('switch', { name: 'Archive this category' }).click(); await save(/Category archived/);
+  await page.getByRole('button', { name: 'Fixture Salary, archived. Edit category', exact: true }).waitFor();
+  await page.goto(`${origin}/w/${w}`);
+  await page.getByRole('button', { name: 'Add transaction', exact: true }).click(); await pick('Transaction type', 'income');
+  const dialogText = await page.getByRole('dialog').innerText();
+  assert.doesNotMatch(dialogText, /BCA Tabungan|Fixture Salary/, 'Archived account and category leave the pickers');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.goto(`${origin}/w/${w}/accounts`);
+  await page.getByRole('button', { name: 'Fixture Salary, archived. Edit category', exact: true }).click();
+  await page.getByRole('switch', { name: 'Archive this category' }).click(); await save(/Category restored/);
+  // Demo Day step 3: an account's history shows its exact running balance; search finds notes case-insensitively.
+  await page.getByRole('link', { name: 'History of Fixture Cash', exact: true }).click();
+  await page.waitForURL(/\/transactions\?month=\d{4}-\d{2}&account=/);
+  assert.equal(await page.getByLabel('Account', { exact: true }).inputValue(), await page.evaluate(() => new URL(location.href).searchParams.get('account')));
+  assert.ok(await page.locator('.ledger-rows .entry-tag', { hasText: /^Balance Rp/ }).count() > 0, 'Account view shows running balances');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'Filters reflow at 320px');
+  await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running'));
+  await page.screenshot({ path: 'test-results/transactions-account-history-320.png' });
+  await page.getByRole('link', { name: 'Clear filters', exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Search notes' }).fill('GROCERIES');
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await page.waitForURL(/q=GROCERIES/);
+  const found = await page.locator('.ledger-rows .entry-title').allInnerTexts();
+  assert.ok(found.length > 0 && found.every(text => /groceries/i.test(text)), `search results: ${found}`);
+  assert.equal(await page.locator('.ledger-rows .entry-tag', { hasText: /^Balance/ }).count(), 0, 'No running balance outside an account view');
   await page.goto(`${origin}/w/${w}`);
   await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
   await page.getByLabel('Notes (optional)').fill('Draft belonging to the old identity');
@@ -344,7 +383,7 @@ try {
     assert.equal(await sample.locator('.mock-note').count(), 0, 'Production build never shows prototype sample balances');
   }
   assert.deepEqual(errors, []);
-  console.log('PASS local browser: id-ID Rp/dot input identical to display and caret editing, empty income category recovery/selection with retained draft, account/category creation, expense default, validation/draft, committed-lost retry across blur/access failure, concealed portals, conflict, income, transfer, edit/date/void, month empty state, 320px reflow, identity-change draft clearing, two isolated identities, private denial, read-only shared monitor with partner visibility toggle and sample routes closed in production. Real SQL/RLS; fixture Auth adapter only.');
+  console.log('PASS local browser: id-ID Rp/dot input identical to display and caret editing, empty income category recovery/selection with retained draft, account/category creation, expense default, validation/draft, committed-lost retry across blur/access failure, concealed portals, conflict, income, transfer, edit/date/void, month empty state, 320px reflow, identity-change draft clearing, two isolated identities, private denial, read-only shared monitor with partner visibility toggle, account rename/archive (Rp0 rule) and category archive leaving pickers, account history with running balance, notes search, and sample routes closed in production. Real SQL/RLS; fixture Auth adapter only.');
 } catch (error) {
   console.error(appOutput);
   for (const context of browser?.contexts() ?? []) for (const p of context.pages()) {

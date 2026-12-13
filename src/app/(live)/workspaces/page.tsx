@@ -34,13 +34,13 @@ export default async function WorkspacesPage() {
       <h2>Invitations <span className="badge">{pending.length}</span></h2>
       {pending.map(i => <div key={i.id} className="grid gap-2 border-t pt-4"><h3>{i.name}</h3>
         <p className="small muted">Expires {expires(i.expires_at)}</p>
-        {i.recipient_id === session.user.id ? <><p>Partner hanya melihat akun yang masing-masing tandai terlihat.</p>
+        {i.recipient_id === session.user.id ? <><p>Your partner sees only the accounts each of you marks as visible.</p>
           <ManagementForm operation="accept" label="Accept invitation"><input type="hidden" name="invitation" value={i.id} /></ManagementForm></>
           : <p className="small muted">Waiting for <code title={i.recipient_id}>{i.recipient_id.slice(0, 8)}…</code> to accept.</p>}
       </div>)}
     </section>}
     {result.ok && <details className="panel live-sharing mt-6"><summary>Manage sharing<ChevronDown size={16} aria-hidden="true" /></summary><section className="grid gap-6 mt-4" aria-label="Workspace management">
-      <p className="muted">Partner hanya melihat akun yang masing-masing tandai terlihat. A shared workspace has room for two people, including you, and is view only.</p>
+      <p className="muted">Your partner sees only the accounts each of you marks as visible. A shared workspace has room for two people, including you, and is view only.</p>
       <div className="grid gap-2"><h2>Your invite ID</h2><p className="small muted">Give it to the person who will invite you. It only identifies you; it doesn’t give access.</p><CopyId id={session.user.id} /></div>
       {!result.data.some(w => w.kind === 'shared') && <ManagementForm operation="create" label="Create shared workspace" />}
       {result.data.filter(w => w.kind === 'shared' && w.role === 'owner').map(w => <div className="grid gap-3" key={w.id}>

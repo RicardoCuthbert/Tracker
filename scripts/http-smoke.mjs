@@ -8,18 +8,29 @@ const base = new URL(process.argv[2] ?? 'http://127.0.0.1:3131');
 assert.ok(['127.0.0.1','localhost','[::1]'].includes(base.hostname), 'Smoke target must be loopback');
 const config = authConfig();
 const request = path => fetch(new URL(path,base), { redirect:'manual', signal:AbortSignal.timeout(15000) });
+// B1: every route, including redirects, carries the security headers from next.config.ts.
+const secured = (response, path) => {
+  const h = name => response.headers.get(name) ?? '';
+  assert.match(h('content-security-policy-report-only'),/frame-ancestors 'none'/,`${path} CSP`);
+  assert.match(h('content-security-policy-report-only'),/object-src 'none'/,`${path} CSP`);
+  assert.equal(h('x-frame-options'),'DENY',`${path} X-Frame-Options`);
+  assert.equal(h('referrer-policy'),'strict-origin-when-cross-origin',`${path} Referrer-Policy`);
+  assert.equal(h('x-content-type-options'),'nosniff',`${path} nosniff`);
+  assert.match(h('permissions-policy'),/camera=\(\), microphone=\(\), geolocation=\(\)/,`${path} Permissions-Policy`);
+  assert.match(h('strict-transport-security'),/^max-age=\d+; includeSubDomains$/,`${path} HSTS`);
+};
 for (const path of ['/', '/accounts', '/transactions']) {
   const response = await request(path);
-  assert.equal(response.status,307); assert.equal(response.headers.get('location'),'/workspaces');
+  assert.equal(response.status,307); assert.equal(response.headers.get('location'),'/workspaces'); secured(response,path);
 }
 const login = await request('/sign-in');
-assert.equal(login.status,200); assert.match(login.headers.get('cache-control'),/no-store/);
+assert.equal(login.status,200); assert.match(login.headers.get('cache-control'),/no-store/); secured(login,'/sign-in');
 const body = await login.text(); assert.match(body,/Continue with Google/);
 assert.match(body,/href="\/forgot-password"/); assert.doesNotMatch(body,/href="\/budgets"/);
 assert.match(body,/<link rel="manifest" href="\/manifest.webmanifest"/); assert.match(body,/<meta name="theme-color" content="#e0f2fe"/);
 assert.match(body,/<meta name="(apple-)?mobile-web-app-capable" content="yes"/);
 const manifestResponse = await request('/manifest.webmanifest');
-assert.equal(manifestResponse.status,200);
+assert.equal(manifestResponse.status,200); secured(manifestResponse,'/manifest.webmanifest');
 const webManifest = await manifestResponse.json();
 assert.equal(webManifest.display,'standalone'); assert.equal(webManifest.start_url,'/workspaces');
 for (const icon of webManifest.icons) assert.equal((await request(icon.src)).status,200,`${icon.src} must be served`);
@@ -55,7 +66,7 @@ for (const path of ['/auth/ready','/auth/reset','/workspaces','/w/00000000-0000-
     assert.ok(streamed, 'Protected streamed response must contain a sign-in redirect');
     assert.ok(!/<h1[^>]*>Your workspaces|<h1[^>]*>Authentication confirmed/.test(html), 'Signed-out response must contain no authenticated view');
   }
-  assert.match(response.headers.get('cache-control'),/no-store/);
+  assert.match(response.headers.get('cache-control'),/no-store/); secured(response,path);
 }
 // Invoke the built action endpoint directly, bypassing all rendered UI guards.
 const manifest = JSON.parse(await readFile('.next/server/server-reference-manifest.json','utf8'));
@@ -97,4 +108,4 @@ if (config) {
   assert.equal(callback.status,307);
   assert.equal(callback.headers.get('location'),`${config.site}/sign-in?status=failed`);
 } else assert.equal(callback.status,503);
-console.log('PASS local production HTTP: live entry redirects, sign-in/signup forms, signed-out routes and forgot-password form, PWA manifest/icons, closed sample routes, direct workspace/financial/password action POSTs, no-store headers and fixed callback destination. No hosted authenticated or OAuth-consent claim.');
+console.log('PASS local production HTTP: live entry redirects, sign-in/signup forms, signed-out routes and forgot-password form, PWA manifest/icons, closed sample routes, direct workspace/financial/password action POSTs, no-store and security headers (/, /sign-in, /w/<id>, manifest) and fixed callback destination. No hosted authenticated or OAuth-consent claim.');

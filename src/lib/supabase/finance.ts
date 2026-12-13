@@ -5,9 +5,12 @@ import { financialError, type FinancialResult } from './errors.ts';
 export type Workspace = { id: string; name: string; kind: 'personal' | 'shared'; role?: 'owner' | 'member' };
 export type Account = { id: string; name: string; kind: string; balance: string; reserved: string; shortfall: string; archived: boolean;
   openingDate: string; openingBalance: string; version: number; visible: boolean };
-export type Category = { id: string; name: string; kind: 'income' | 'expense'; archived: boolean };
+export type Category = { id: string; name: string; kind: 'income' | 'expense'; archived: boolean; version: number; system: boolean };
 export type Transaction = { id: string; kind: string; amount: string; economicDate: string; description: string; voided: boolean;
-  version: number; accountId: string; destinationAccountId: string | null; categoryId: string | null; paidBy: string | null };
+  version: number; accountId: string; destinationAccountId: string | null; categoryId: string | null; paidBy: string | null;
+  createdAt: string; runningBalance?: string };
+export type TransactionCursor = { date: string; createdAt: string; id: string };
+export type TransactionFilters = { account_id?: string; category_id?: string; kind?: string; q?: string };
 export type Report = { income: string; grossExpenses: string; refunds: string; netSpending: string; closingCash: string | null; asOf: string | null;
   categories: { id: string; name: string; spent: string }[] };
 export type SharedTotals = { closingBalance: string | null; income: string; topUp: string; moveOut: string; corrections: string;
@@ -52,7 +55,8 @@ function decodeWorkspace(w: string, value: unknown) {
   const categories: Category[] = array(row.categories).map(value => {
     const c = object(value);
     if (c.workspace_id !== w || !['income', 'expense'].includes(text(c.kind))) throw new Error('Invalid response');
-    return { id: id(c.id), name: text(c.name), kind: c.kind as Category['kind'], archived: c.archived_at !== null };
+    return { id: id(c.id), name: text(c.name), kind: c.kind as Category['kind'], archived: c.archived_at !== null, version: revision(c.version),
+      system: c.is_system === true };
   });
   return { workspace: info, accounts, categories };
 }
@@ -71,7 +75,8 @@ function decodeTransactions(w: string, value: unknown): Transaction[] {
     if (!source || postings.length !== (t.kind === 'transfer' ? 2 : 1) || (t.kind === 'transfer' && !destination)) throw new Error('Invalid response');
     return { id: id(t.id), kind: text(t.kind), amount: money(t.amount), economicDate: text(t.economic_date), description: text(t.description), voided: t.voided_at !== null,
       version: revision(t.version), accountId: source.accountId, destinationAccountId: destination?.accountId ?? null,
-      categoryId: t.effective_category_id === null ? null : id(t.effective_category_id), paidBy: t.paid_by === null ? null : id(t.paid_by) };
+      categoryId: t.effective_category_id === null ? null : id(t.effective_category_id), paidBy: t.paid_by === null ? null : id(t.paid_by),
+      createdAt: text(t.created_at), ...(t.running_balance === undefined ? {} : { runningBalance: money(t.running_balance) }) };
   });
 }
 function decodeReport(value: unknown): Report {
@@ -136,11 +141,13 @@ export function financeReader(client: SupabaseClient<Database>) {
       return { ...workspace(row), role: row.role as 'owner' | 'member' };
     })),
     workspace: (w: string) => read(client.rpc('read_workspace', { w }), value => decodeWorkspace(w, value)),
-    transactions: (w: string, start: string, until: string, cursor?: { date: string; id: string }) => read(client.rpc('read_transactions', {
-      w, from_date: start, until_date: until, page_size: 50, ...(cursor ? { after_date: cursor.date, after_id: cursor.id } : {}),
+    // Newest first (migration 006); the cursor is the last row of the previous page.
+    transactions: (w: string, start: string, until: string, cursor?: TransactionCursor, filters: TransactionFilters = {}) => read(client.rpc('read_transaction_page', {
+      w, from_date: start, until_date: until, page_size: 50, filters,
+      ...(cursor ? { cursor: { economic_date: cursor.date, created_at: cursor.createdAt, id: cursor.id } } : {}),
     }), value => decodeTransactions(w, value)),
     report: (w: string, start: string) => read(client.rpc('monthly_report', { w, month_start: start }), decodeReport),
-    overview: (w: string, start: string) => read(client.rpc('read_workspace_overview', { w, month_start: start }), value => {
+    overview: (w: string, start: string) => read(client.rpc('read_workspace_overview_v2', { w, month_start: start }), value => {
       const r = object(value);
       return { ...decodeWorkspace(w, r.workspace), report: decodeReport(r.report), transactions: decodeTransactions(w, r.transactions) };
     }),

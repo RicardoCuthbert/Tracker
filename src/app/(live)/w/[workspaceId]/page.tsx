@@ -27,9 +27,8 @@ export default async function WorkspacePage(request: WorkspaceParams) {
   const hasSpendingActivity = BigInt(report.grossExpenses) !== 0n || BigInt(report.refunds) !== 0n;
   const top = breakdown[0];
   const topShare = top ? percentOf(top.amount, report.netSpending) : null;
-  // The snapshot holds the month's first 50 entries by date; only a complete month can honestly show its latest ones.
-  const complete = transactions.length < 50;
-  const recent = complete ? transactions.slice(-5).reverse() : transactions.slice(0, 5);
+  // D1: the snapshot is the month's newest-first first page, so its first five are the latest.
+  const recent = transactions.slice(0, 5);
   const all = `/w/${w}/transactions?month=${range.month}`;
   return <LiveShell workspace={workspace} email={session.user.email} current="overview" month={range.month}>
     <div className="page-heading enter">
@@ -48,7 +47,7 @@ export default async function WorkspacePage(request: WorkspaceParams) {
     {top && topShare !== null && <p className="insight-line">Biggest spend: <strong>{top.name}</strong>, {topShare}% of net spending</p>}
     <div className="overview-grid">
       <section className="panel area-recent" aria-labelledby="recent-heading">
-        <div className="panel-heading"><div><h2 id="recent-heading">{complete ? 'Latest transactions' : 'Transactions'}</h2><p className="small muted">{complete ? 'Newest first' : 'The month’s first entries, by date'}</p></div>
+        <div className="panel-heading"><div><h2 id="recent-heading">Latest transactions</h2><p className="small muted">Newest first</p></div>
           {transactions.length > 0 && <a className="text-link" href={all}>See all<ArrowRight size={16} aria-hidden="true" /></a>}</div>
         {recent.length === 0 ? <EmptyState illustration="transactions" title="Nothing recorded this month" description="Add a transaction, or choose another month." />
           : <LedgerList transactions={recent} accounts={accounts} categories={categories} colors={colors} formProps={formProps} dialogKey={key} />}
@@ -63,7 +62,7 @@ export default async function WorkspacePage(request: WorkspaceParams) {
         <div className="panel-heading"><div><h2 id="accounts-heading">Accounts</h2><p className="small muted">Recorded balances</p></div>
           <FinancialDialog key={key('account')} {...formProps} operation="account" /></div>
         {accounts.length === 0 ? <EmptyState illustration="wallet" title="Add your first account" description="Start with what it holds today. Opening funds aren’t counted as income." />
-          : <AccountList accounts={accounts} formProps={formProps} dialogKey={key} />}
+          : <AccountList accounts={accounts} formProps={formProps} dialogKey={key} month={range.month} />}
       </section>
     </div>
   </LiveShell>;

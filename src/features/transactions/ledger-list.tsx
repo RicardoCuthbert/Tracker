@@ -26,7 +26,9 @@ export function LedgerList({ transactions, accounts, categories, colors, formPro
       const content = <>
         <span className="entry-icon" style={t.categoryId && colors[t.categoryId] ? { '--cat': colors[t.categoryId] } as CSSProperties : undefined}><Icon size={18} aria-hidden="true" /></span>
         <span className="entry-main"><span className="entry-title">{title}</span><span className="entry-meta">{meta}</span></span>
-        <span className={`entry-amount ${incoming ? 'in' : t.kind === 'transfer' ? 'transfer' : ''}`}><span className="entry-value">{amount}</span>{tag && <span className="entry-tag">{tag}</span>}</span>
+        <span className={`entry-amount ${incoming ? 'in' : t.kind === 'transfer' ? 'transfer' : ''}`}><span className="entry-value">{amount}</span>{tag && <span className="entry-tag">{tag}</span>}
+          {/* D7: exact server-side balance after this entry, only in an account view. */}
+          {t.runningBalance !== undefined && <span className="entry-tag entry-balance">Balance {formatIDR(t.runningBalance)}</span>}</span>
       </>;
       if (t.voided) return <li key={t.id}><div className="ledger-row is-voided">{content}</div></li>;
       const editable = ['income', 'expense', 'transfer'].includes(t.kind);

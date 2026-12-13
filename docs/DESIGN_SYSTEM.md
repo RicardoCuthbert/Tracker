@@ -196,8 +196,8 @@ authorize future goals, onboarding or financial workflows.
 
 ## Active system — UI/UX overhaul — 2026-12-13
 
-Owner brief [UI_UX_OVERHAUL_BRIEF.md](UI_UX_OVERHAUL_BRIEF.md) authorizes this local UI
-pass. This section is the **implemented** system and supersedes conflicting earlier
+The owner-approved UI/UX brief authorizes this local UI pass. This section is the
+**implemented** system and supersedes conflicting earlier
 proposals above, including the 2026-11-10 "no new animation" note and the motion line
 under *Interaction and system states*. Money, privacy and database rules are unchanged.
 Owner gates: G1 English copy (warmer, no technical words); G2 honest list titles, no
@@ -242,5 +242,5 @@ curtain is branded (cat-at-rest illustration) with the same hide/recheck/discard
 accounts yet" by owner brief; it never replaces a numeric Rp0.
 
 Evidence: lint, typecheck, unit, PGlite DB, build, transactions and branding E2E in
-Chrome at 1440/1024/820/768/390/320 (see [agent.md](../agent.md) §10). Not verified:
+Chrome at 1440/1024/820/768/390/320 (see the local project verification ledger). Not verified:
 Safari/Firefox, screen readers, physical devices, hosted environment.

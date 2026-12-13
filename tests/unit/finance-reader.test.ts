@@ -20,7 +20,7 @@ function reader(response: unknown, status = 200) {
 test('real SDK transport mapping uses the public RPC contract; mock responses are not cloud evidence', async () => {
   const { api, calls } = reader([]);
   assert.deepEqual(await api.transactions(w, '2026-01-01', '2026-02-01'), { ok: true, data: [] });
-  assert.deepEqual(calls, [{ name: '/rest/v1/rpc/read_transactions', args: { w, from_date: '2026-01-01', until_date: '2026-02-01', page_size: 50 } }]);
+  assert.deepEqual(calls, [{ name: '/rest/v1/rpc/read_transaction_page', args: { w, from_date: '2026-01-01', until_date: '2026-02-01', page_size: 50, filters: {} } }]);
   const list = reader([{ id: w, name: 'Fixture', kind: 'personal', role: 'owner' }]);
   assert.equal((await list.api.listWorkspaces()).ok, true);
   assert.deepEqual(list.calls[0], { name: '/rest/v1/rpc/list_workspaces', args: {} });
@@ -48,7 +48,7 @@ test('financial overview uses one RPC snapshot rather than mixing requests', asy
     transactions: [], report: { income: '0', gross_expenses: '0', refunds: '0', net_spending: '0', closing_cash: null, as_of: null, categories: [] } });
   const result = await api.overview(w, '2026-01-01');
   assert.ok(result.ok);
-  assert.deepEqual(calls, [{ name: '/rest/v1/rpc/read_workspace_overview', args: { w, month_start: '2026-01-01' } }]);
+  assert.deepEqual(calls, [{ name: '/rest/v1/rpc/read_workspace_overview_v2', args: { w, month_start: '2026-01-01' } }]);
 });
 
 test('full-month category amounts stay exact, include negative refunds and reconcile before charting', async () => {
@@ -66,17 +66,22 @@ test('full-month category amounts stay exact, include negative refunds and recon
 
 test('transaction editor receives exact revision, category and account postings; pagination stays scoped', async () => {
   const row = { id: w, workspace_id: w, kind: 'expense', amount: '10000', economic_date: '2026-01-10',
-    description: '', voided_at: null, version: '2', category_id: w, effective_category_id: w, paid_by: w,
+    description: '', voided_at: null, version: '2', category_id: w, effective_category_id: w, paid_by: w, created_at: '2026-01-10T03:00:00.123456+00:00',
     postings: [{ workspace_id: w, transaction_id: w, account_id: w, amount: '-10000' }] };
   const { api, calls } = reader([row]);
-  const result = await api.transactions(w, '2026-01-01', '2026-02-01', { date: '2026-01-09', id: w });
+  const result = await api.transactions(w, '2026-01-01', '2026-02-01', { date: '2026-01-09', createdAt: '2026-01-09T01:00:00+00:00', id: w }, { account_id: w, q: 'grab' });
   assert.ok(result.ok);
   assert.equal(result.data[0].version, 2);
   assert.equal(result.data[0].accountId, w);
   assert.equal(result.data[0].categoryId, w);
   assert.equal(result.data[0].paidBy, w);
-  assert.deepEqual(calls[0].args, { w, from_date: '2026-01-01', until_date: '2026-02-01', page_size: 50, after_date: '2026-01-09', after_id: w });
-  for (const invalid of [{ version: 'bad' }, { postings: [{ ...row.postings[0], workspace_id: 'other' }] }]) {
+  assert.equal(result.data[0].createdAt, '2026-01-10T03:00:00.123456+00:00');
+  assert.equal(result.data[0].runningBalance, undefined);
+  assert.deepEqual(calls[0].args, { w, from_date: '2026-01-01', until_date: '2026-02-01', page_size: 50, filters: { account_id: w, q: 'grab' },
+    cursor: { economic_date: '2026-01-09', created_at: '2026-01-09T01:00:00+00:00', id: w } });
+  const running = await reader([{ ...row, running_balance: '9007199254740993' }]).api.transactions(w, '2026-01-01', '2026-02-01');
+  assert.ok(running.ok); assert.equal(running.data[0].runningBalance, '9007199254740993');
+  for (const invalid of [{ version: 'bad' }, { postings: [{ ...row.postings[0], workspace_id: 'other' }] }, { created_at: null }, { running_balance: 1.5 }]) {
     assert.equal((await reader([{ ...row, ...invalid }]).api.transactions(w, '2026-01-01', '2026-02-01')).ok, false);
   }
 });

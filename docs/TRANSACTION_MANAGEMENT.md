@@ -1,6 +1,6 @@
 # Transaction management — 2026-11-07
 
-2026-11-10: [milestone review](MILESTONE_REVIEW_2026-11-10.md) fixes the distinction
+2026-11-10: milestone review fixes the distinction
 between no spending activity and spending fully offset by refunds. Browser
 regression asserts exact gross/refund/net/cash outcomes through local SQL/RLS;
 no accounting or financial write behavior changed.
@@ -114,3 +114,23 @@ entry, category lifecycle, broader search and release gates are outside this bri
 
 Provider references: [Supabase RPC](https://supabase.com/docs/reference/javascript/rpc),
 [Next.js mutations](https://nextjs.org/docs/app/getting-started/mutating-data).
+
+## Update 2026-12-13 — account and category lifecycle (remediation slice 2)
+
+Supersedes "category lifecycle … outside this brief" above. Account rows open **Edit account**:
+rename, change type, partner visibility, archive/restore (Rp0 rule, see
+[DECISIONS](DECISIONS.md#2026-12-13--account-archive-requires-a-zero-balance-remediation-slice-2)).
+The opening date and balance stay as recorded in the edit dialog. Category chips on Accounts open
+**Edit category**: rename and archive/restore; kind stays fixed; Uncategorized has no controls.
+Every account/category edit sends its expected version and an explicit `archived` flag (N1);
+validation refuses an edit without it. Conflicts use the existing "Reload and compare" UI.
+The shared workspace has no edit controls. Playwright `1.66.0` is now a devDependency (see README).
+
+## Update 2026-12-13 — newest first, search and filters (remediation slice 3)
+
+Lists are newest first: economic date, then entry time, then ID (migration 006). Overview shows the month's
+latest five. Transactions has a GET filter form: search notes (literal, case-insensitive, ≤100 characters),
+account, category (refunds follow their expense) and type, all inside the chosen month; "Next page" keeps the
+filters. Each account row has a **History** link to its filtered list, where every row shows the exact account
+balance after that entry (computed in SQL). Privacy note: the search text is part of the URL, so it reaches
+browser history and hosting request logs; see the slice-3 report for the form-post alternative.

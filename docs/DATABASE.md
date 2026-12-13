@@ -13,9 +13,17 @@ rejects `kind='shared'` with `42501`; invite/accept are unaffected), `visible_to
 `save_financial_record` (omitted keeps the stored value; versioned and audited as before),
 `save_split_income(w,op,p)` (2–5 income parts, one operation, audit per row, all-or-nothing) and
 `read_shared_view(w,month_start)` (security definer, active shared members only; curated JSON with no
-account/workspace/transaction/operation IDs; transfer private sides replaced by Top-up/Pindah keluar).
+account/workspace/transaction/operation IDs; transfer private sides replaced by Top-up/Moved out labels in the UI; RPC type `move_out`).
 No RLS policy changed. 18 public RPCs. Rules: [SHARED_VISIBILITY](SHARED_VISIBILITY.md); tests:
 `tests/db/shared-visibility.test.mjs`. Hosted application is a manual owner step.
+
+2026-12-13 transaction reads: migration **006** (`supabase/migrations/2026121400006_transaction_reads.sql`, additive)
+adds index `transaction_newest`, `read_transaction_page` and `read_workspace_overview_v2` (see table), and replaces
+`save_financial_record`: an omitted `archived` keeps the stored flag, `archived_at` is set only on active→archived and
+kept on later saves (account and category), and archiving an account needs a balance of exactly Rp0 through today
+(23514, checked under the workspace lock). Old RPCs keep their signatures for deployed clients. 20 public RPCs.
+Tests: `tests/db/transaction-reads.test.mjs`. Hosted application is a manual owner step; apply it before deploying
+code that calls the new RPCs.
 
 2026-11-07 Auth/workspace change: migration **004** supersedes the allowlist,
 global singleton and literal two-member rules described historically below.
@@ -31,7 +39,7 @@ cannot issue invitations and their pending invitations cannot be accepted.
 metadata. Legacy `allowed_users` stays private and no longer grants authorization.
 No existing migrations were edited. [Setup, tests and limitations](AUTH_WORKSPACES.md).
 
-2026-11-07 audit update: [INTEGRATION_AUDIT.md](../INTEGRATION_AUDIT.md) supersedes the earlier integration/test status below. Staging Auth/Google redirect and ledger API exclusion were checked; all original RPC signatures currently return PGRST202. Proposed migration 003 adds read-only discovery and one-snapshot overview, locally tested only. Guarded `/workspaces` and `/w/[workspaceId]` routes are prepared; authenticated cloud acceptance and remote application remain blocked. Original 001/002 migrations are unchanged.
+2026-11-07 historical audit update: Staging Auth/Google redirect and ledger API exclusion were checked; original RPC signatures then returned PGRST202. Proposed migration 003 added read-only discovery and one-snapshot overview, tested locally. Guarded `/workspaces` and `/w/[workspaceId]` routes were prepared; authenticated cloud acceptance and remote application remained blocked. Original 001/002 migrations were unchanged.
 
 User authorized this database/security-test slice and Google sign-in. No remote resources/data changed. Financial screens remain the sample-data prototype.
 
@@ -93,8 +101,10 @@ Call through the user's cookie-bound `supabase.rpc(name, args)` client.
 | read_audit | `w`, optional `after_id`; 100-row ascending-ID pages |
 | list_workspaces (proposed 003) | No args; only verified allowlisted identity's active memberships; UUID/name/kind/role |
 | read_workspace_overview (proposed 003) | `w`, `month_start`; authorized workspace snapshot, report and first 50 transactions in one STABLE statement snapshot |
+| read_transaction_page (006) | `w`, `from_date`, `until_date`, optional `cursor` `{economic_date,created_at,id}` (all or none), `page_size` 1–200 (default 50), `filters` `{account_id,category_id,kind,q}`; newest first (date, created_at, id desc); account matches either posting side; category is effective (refunds follow); `q` literal case-insensitive description substring ≤100; with `account_id` each row has exact `running_balance`; shared workspace 42501; malformed input 22023 |
+| read_workspace_overview_v2 (006) | Same as `read_workspace_overview`, embedded list from `read_transaction_page` (newest first) |
 
-Master saves replace all editable fields. Updates require `id` and the expected revision. Account: name/kind/opening_date/opening_balance/archived. Category: name/kind/archived. Budget: category_id/month/amount. Goal: name/target_amount/deadline/archived. Omitted archive flags mean active; omitted deadline means none. Category kind is immutable. Caller metadata cannot override workspace, creator, system marker, timestamps or revisions.
+Master saves replace all editable fields. Updates require `id` and the expected revision. Account: name/kind/opening_date/opening_balance/archived. Category: name/kind/archived. Budget: category_id/month/amount. Goal: name/target_amount/deadline/archived. Omitted archive flags mean active (since 006: omitted keeps the stored flag for accounts and categories); omitted deadline means none. Category kind is immutable. Caller metadata cannot override workspace, creator, system marker, timestamps or revisions.
 
 Transaction input: optional id/kind (expense default)/economic_date (Jakarta today default), amount string, account_id; category_id for income/expense (expense falls back to Uncategorized); destination_account_id for transfer; original_expense_id for refund; description required for correction; paid_by optional for shared expense only. Kind/original-expense link cannot change on edit: void/re-enter. Archived accounts/categories reject entry edits; void and reservation release remain possible. Returned revisions are strings; expected revisions are bounded PostgreSQL integer inputs. Reuse `op` after uncertain persistence; use a new UUID for a different intended mutation.
 

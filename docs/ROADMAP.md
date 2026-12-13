@@ -18,7 +18,7 @@ Implementation update — 2026-11-06: the user authorized a cross-milestone data
 
 ## Execution conventions
 
-2026-11-07 audit: [INTEGRATION_AUDIT.md](../INTEGRATION_AUDIT.md) records fresh local/native tests, staging PGRST202 blockers and owner actions. Minimal read integration exists locally but hosted authenticated acceptance remains blocked. No milestone checkbox changes.
+2026-11-07 audit: local/native tests found staging PGRST202 blockers and owner actions. Minimal read integration exists locally but hosted authenticated acceptance remains blocked. No milestone checkbox changes.
 
 Each milestone is a reviewable deliverable; its checkboxes are future work, not completion claims. Within a milestone, take the numbered slice in order: specify the failing check, implement the smallest passing change, run the focused check, and review the diff. Keep commits scoped. Do not implement all screens before database authorization or calculations are proved.
 

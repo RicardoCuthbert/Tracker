@@ -9,6 +9,8 @@ konfigurasi hosted, deploy, push dan penghapusan data finansial.
 Keputusan tercatat: [DECISIONS D-SV](DECISIONS.md#2026-12-13--shared-hanya-pantau-akun-terlihat-usulan).
 Dokumen ini menutup **O01** untuk launch (lihat §9). **Implementasi lokal 2026-12-13:** migration 005, RPC, UI dan tes selesai; belum diterapkan di hosted.
 
+**Catatan label UI (2026-12-13, remediation slice 1 / E1):** UI memakai bahasa Inggris secara konsisten. Label yang dikutip di spesifikasi ini tampil sebagai: "Show to partner" (Tampilkan ke partner), "Split across accounts" (Pecah ke beberapa akun), "Moved out" (Pindah keluar), "Correction" (Koreksi), "Only accounts marked visible" (Hanya akun yang ditandai terlihat), "No accounts shown yet. Mark accounts as visible in your personal workspace." (kosong), undangan: "Your partner sees only the accounts each of you marks as visible." Maknanya tidak berubah. Pilihan bahasa final tetap O08; tanpa i18n.
+
 ## 1. Masalah
 
 Pemilik mengira workspace shared menampilkan uang personal dia dan partner.
@@ -19,7 +21,7 @@ Menggabungkan seluruh personal (opsi "gabung semua") menghapus privasi, jadi dit
 ## 2. Model baru dalam satu paragraf
 
 Setiap orang mencatat **semua** transaksi di workspace personalnya sendiri. Setiap
-akun personal punya satu pengaturan: **Tampilkan ke partner** (default mati). Workspace
+akun personal punya satu pengaturan: **Show to partner** (Tampilkan ke partner; default mati). Workspace
 shared tidak lagi menyimpan transaksi. Isinya hanya halaman **pantau** yang menampilkan
 akun-akun yang ditandai terlihat milik setiap anggota aktif, lengkap dengan
 transaksinya, plus total gabungan khusus akun terlihat. Akun lain tidak pernah
@@ -27,7 +29,7 @@ keluar dari database ke partner.
 
 ## 3. Contoh pemakaian
 
-Gaji 7.400.000 masuk. Di form income, Cuthbert memilih **Pecah ke beberapa akun**:
+Gaji 7.400.000 masuk. Di form income, Cuthbert memilih **Split across accounts** (Pecah ke beberapa akun):
 4.000.000 ke **Tabungan** (privat) dan 3.400.000 ke **Dompet Harian** (terlihat).
 Jajan dan makan dibayar dari Dompet Harian, jadi Valen melihatnya. Kalau Dompet
 Harian habis, Cuthbert transfer dari Tabungan. Valen hanya melihat
@@ -42,10 +44,10 @@ Harian habis, Cuthbert transfer dari Tabungan. Valen hanya melihat
 | SV3 | Partner = anggota aktif lain di workspace shared yang sama. Tanpa membership aktif bersama, partner tidak melihat apa pun. Pencabutan membership langsung menutup akses dua arah. |
 | SV4 | Partner melihat untuk akun terlihat: nama dan jenis akun, saldo awal dan tanggalnya, saldo penutup, serta setiap transaksi yang punya posting di akun itu: jenis, nominal, tanggal, kategori (nama), deskripsi, status void. |
 | SV5 | Partner **tidak pernah** melihat: akun privat (nama, id, saldo), transaksi yang hanya menyentuh akun privat, sisi privat dari transfer, total income sebelum dipecah, catatan audit personal, anggaran dan goal personal. |
-| SV6 | Transfer privat → terlihat tampil sebagai **Top-up** (dana masuk). Terlihat → privat tampil sebagai **Pindah keluar**. Antar dua akun terlihat milik orang yang sama tampil sebagai transfer internal. Transfer tidak dihitung income atau pengeluaran (D05 tetap). |
+| SV6 | Transfer privat → terlihat tampil sebagai **Top-up** (dana masuk). Terlihat → privat tampil sebagai **Moved out** (Pindah keluar). Antar dua akun terlihat milik orang yang sama tampil sebagai transfer internal. Transfer tidak dihitung income atau pengeluaran (D05 tetap). |
 | SV7 | Mematikan flag menyembunyikan **seluruh riwayat** akun itu dari partner seketika, bukan hanya transaksi berikutnya. Menyalakan kembali menampilkan seluruh riwayat lagi. Perubahan flag diaudit di workspace personal. |
 | SV8 | Laporan personal tidak berubah: income, pengeluaran dan saldo personal tetap menghitung semua akun, terlihat maupun privat. |
-| SV9 | Total di halaman pantau hanya dari akun terlihat. Tidak ada angka yang menggabungkan akun privat siapa pun. Label wajib: "Hanya akun yang ditandai terlihat". |
+| SV9 | Total di halaman pantau hanya dari akun terlihat. Tidak ada angka yang menggabungkan akun privat siapa pun. Label wajib: "Only accounts marked visible" (lihat catatan label UI). |
 | SV10 | Income pecah = satu operasi atomik dan idempoten yang membuat N transaksi income (N 2–5) di akun berbeda dalam workspace personal yang sama, dengan tanggal, kategori dan deskripsi sama. Jumlah bagian = total yang diketik. Gagal satu, gagal semua. Hasilnya tetap N transaksi biasa yang bisa diedit atau di-void sendiri-sendiri. |
 | SV11 | Data finansial lama di workspace shared (akun/transaksi yang sudah dibuat) **diarsipkan, tidak dihapus**: tidak lagi dibaca halaman pantau dan tidak bisa ditulis. Reset dummy tetap lewat SQL manual pemilik. |
 | SV12 | Uang tetap bigint, integer string lintas JSON. Bulan ditentukan dari `economic_date` Asia/Jakarta. |
@@ -57,11 +59,11 @@ Untuk bulan terpilih M dan himpunan akun terlihat milik anggota:
 - **Saldo penutup** = Σ saldo awal + Σ posting sampai akhir M (hari ini untuk bulan berjalan). Void dikecualikan.
 - **Dana masuk** = income + top-up (SV6) dalam M. Ditampilkan terpisah: "Income" dan "Top-up".
 - **Pengeluaran kotor**, **refund**, **pengeluaran bersih** = rumus DOMAIN_RULES yang sama, dibatasi pada posting di akun terlihat.
-- **Pindah keluar** ditampilkan sebagai baris sendiri, bukan pengeluaran.
+- **Moved out** (Pindah keluar) ditampilkan sebagai baris sendiri, bukan pengeluaran.
 - **Kategori gabungan**: dikelompokkan per nama kategori yang di-trim, tidak peka huruf besar/kecil ("Makan" milik Cuthbert dan "makan" milik Valen jadi satu baris). Per anggota tetap ditampilkan terpisah.
 - **Gabungan** = jumlah per-anggota. Satu transaksi hanya punya satu pemilik, jadi tidak ada dobel.
 
-Koreksi (`correction`) di akun terlihat ditampilkan sebagai baris "Koreksi", bukan income atau pengeluaran.
+Koreksi (`correction`) di akun terlihat ditampilkan sebagai baris "Correction", bukan income atau pengeluaran.
 
 ## 6. Perubahan teknis (untuk implementasi nanti)
 
@@ -80,10 +82,10 @@ Koreksi (`correction`) di akun terlihat ditampilkan sebagai baris "Koreksi", buk
 
 **UI:**
 
-- Form akun: toggle **Tampilkan ke partner** dengan penjelasan SV4/SV7 sebelum disimpan.
+- Form akun: toggle **Show to partner** dengan penjelasan SV4/SV7 sebelum disimpan.
 - Daftar akun personal: ikon 👁/🔒 per akun.
-- Form income: tombol **Pecah ke beberapa akun** (2–5 baris akun + nominal, sisa dihitung, tidak bisa simpan bila jumlah ≠ total).
-- Halaman shared: tanpa tombol tambah dan tanpa FAB. Isinya ringkasan gabungan, donut kategori gabungan dengan tabel eksak, lalu bagian per anggota (saldo per akun terlihat dan transaksi terbaru). Kosong: "Belum ada akun yang ditampilkan. Tandai akun di workspace personal."
+- Form income: tombol **Split across accounts** (Pecah ke beberapa akun) (2–5 baris akun + nominal, sisa dihitung, tidak bisa simpan bila jumlah ≠ total).
+- Halaman shared: tanpa tombol tambah dan tanpa FAB. Isinya ringkasan gabungan, donut kategori gabungan dengan tabel eksak, lalu bagian per anggota (saldo per akun terlihat dan transaksi terbaru). Kosong: "No accounts shown yet. Mark accounts as visible in your personal workspace."
 - Teks undangan diganti: "Partner hanya melihat akun yang masing-masing tandai terlihat."
 
 ## 7. Fixture acceptance (deterministik)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { validateFinancialForm } from '../../src/features/transactions/validation.ts';
+import { archiveRefusal, archivesAccount, validateFinancialForm } from '../../src/features/transactions/validation.ts';
 
 const w = '11111111-1111-4111-8111-111111111111';
 const a = '22222222-2222-4222-8222-222222222222';
@@ -96,10 +96,32 @@ test('account visibility is an explicit boolean and lets an existing account cha
   const created = account({});
   if (!created.ok || created.command.name !== 'save_financial_record') throw new Error('expected an account record');
   assert.ok(!('visible_to_partner' in (created.command.args.p as object)), 'omitted keeps the database default');
-  const shown = account({ visible_to_partner: 'true', version: '3' });
+  const shown = account({ visible_to_partner: 'true', version: '3', archived: 'false' });
   assert.ok(shown.ok);
   if (shown.command.name !== 'save_financial_record') throw new Error('expected an account record');
   assert.equal((shown.command.args.p as Record<string, unknown>).visible_to_partner, true);
   assert.equal(shown.command.args.expected_version, 3);
   assert.equal(account({ visible_to_partner: 'on' }).ok, false);
+});
+test('edits must state the archive flag; new records cannot start archived (N1)', () => {
+  const edit = (values: Record<string, string | undefined>) => validateFinancialForm(form({ operation: 'account', name: 'Dompet', kind: 'cash',
+    opening_balance: '0', opening_date: '2026-11-01', version: '2', ...values }), '2026-11-07');
+  assert.equal(edit({}).ok, false);
+  assert.equal(edit({ archived: 'yes' }).ok, false);
+  const kept = edit({ archived: 'true' });
+  assert.ok(kept.ok && archivesAccount(kept.command));
+  assert.equal(edit({ archived: 'true', version: '0' }).ok, false);
+  const category = validateFinancialForm(form({ operation: 'category', name: 'Makan', kind: 'expense', version: '4', archived: 'false' }), '2026-11-07');
+  if (!category.ok || category.command.name !== 'save_financial_record') throw new Error('expected a category record');
+  assert.deepEqual(category.command.args.p, { id: b, name: 'Makan', kind: 'expense', archived: false });
+  assert.equal(archivesAccount(category.command), false);
+  assert.equal(validateFinancialForm(form({ operation: 'category', name: 'Makan', kind: 'expense', version: '4' }), '2026-11-07').ok, false);
+});
+test('archive needs an exact Rp0 balance; negative and positive balances are refused with the amount (C9)', () => {
+  const accounts = [{ id: a, archived: false, balance: '0' }, { id: b, archived: false, balance: '-1' }, { id: w, archived: true, balance: '5000' }];
+  assert.equal(archiveRefusal(a, accounts), null);
+  assert.equal(archiveRefusal(b, accounts), 'Move or correct the remaining balance first. Balance: −Rp1.');
+  assert.match(archiveRefusal(b, [{ id: b, archived: false, balance: '9007199254740993' }]) ?? '', /Rp9\.007\.199\.254\.740\.993/);
+  assert.equal(archiveRefusal(w, accounts), null, 'an already archived account can be re-saved');
+  assert.match(archiveRefusal('missing', accounts) ?? '', /Reload/);
 });

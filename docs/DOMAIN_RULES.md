@@ -15,7 +15,7 @@ Requirement IDs refer to [PRODUCT.md](PRODUCT.md). Decisions/open questions: [DE
 
 ## 1. Trust and ownership
 
-2026-11-07: [integration audit](../INTEGRATION_AUDIT.md) adds typed read boundaries and a consistent-snapshot overview RPC in proposed migration 003. Financial rules below are unchanged. Missing/unavailable hosted RPC signatures and real-identity acceptance remain blocked.
+2026-11-07: integration work adds typed read boundaries and a consistent-snapshot overview RPC in proposed migration 003. Financial rules below are unchanged. Hosted RPC availability and real-identity acceptance remain separate verification items.
 
 R01. Authenticated user ID, not name/email supplied by a request, identifies the actor. Every verified signup owns exactly one personal workspace, automatically provisioned on verification and idempotently checked on entry. Personal ownership is immutable in normal application operations. Each user may belong to at most one active shared workspace. Different households remain isolated. Shared capacity defaults to two in protected workspace policy; ordinary users cannot raise it. This user-approved 2026-11-07 policy replaces the allowlist/global singleton; see [implementation/tests](AUTH_WORKSPACES.md).
 

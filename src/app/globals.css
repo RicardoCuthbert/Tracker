@@ -329,6 +329,7 @@ button.ledger-row:active { transform: scale(0.995); }
 .entry-amount.in { color: var(--money-in); }
 .entry-amount.transfer { color: var(--money-transfer); font-weight: 500; }
 .entry-tag { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
+.entry-balance { white-space: normal; text-align: right; max-width: 12ch; }
 .ledger-row.is-voided { opacity: 0.72; }
 .ledger-row.is-voided .entry-title, .ledger-row.is-voided .entry-value { text-decoration: line-through; text-decoration-thickness: 1px; color: var(--ink-muted); }
 .ledger-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; color: var(--ink-muted); }
@@ -350,6 +351,9 @@ button.ledger-row:active { transform: scale(0.995); }
 .account-list { display: grid; gap: 4px; }
 .account-row { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: var(--radius-card); min-width: 0; }
 .account-row .entry-main .entry-title { font-weight: 600; }
+.live-account-list > li { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.live-account-list > li > .account-row { flex: 1; }
+.account-history { padding: 0 8px; }
 button.account-row .entry-main { text-align: left; }
 .visibility-tag { display: inline-flex; align-items: center; gap: 4px; }
 .visibility-toggle { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; font-weight: 500; }

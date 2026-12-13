@@ -31,8 +31,15 @@ export default async function AccountsPage(request: WorkspaceParams) {
           <FinancialDialog key={key('category')} {...formProps} operation="category" /></div>
         {(['expense', 'income'] as const).map(kind => <div key={kind} className="mb-4 last:mb-0">
           <h3 className="small muted mb-2">{kind === 'expense' ? 'Spending' : 'Income'}</h3>
-          <ul className="chips">{categories.filter(c => c.kind === kind && !c.archived).map(c => { const Icon = categoryIcon(c.name, kind); return <li key={c.id} className="chip"><Icon size={16} aria-hidden="true" />{c.name}</li>; })}
-            {!categories.some(c => c.kind === kind && !c.archived) && <li className="small muted">None yet</li>}</ul>
+          <ul className="chips">{categories.filter(c => c.kind === kind).map(c => {
+            const Icon = categoryIcon(c.name, kind);
+            const content = <><Icon size={16} aria-hidden="true" />{c.name}{c.archived && <span className="badge">Archived</span>}</>;
+            // D5: Uncategorized is the system fallback; it can't be renamed or archived.
+            return <li key={c.id}>{c.system ? <span className="chip">{content}</span>
+              : <FinancialDialog key={key(`${c.id}:edit`)} {...formProps} operation="category" category={c} className="chip"
+                label={`${c.name}${c.archived ? ', archived' : ''}. Edit category`}>{content}</FinancialDialog>}</li>;
+          })}
+            {!categories.some(c => c.kind === kind) && <li className="small muted">None yet</li>}</ul>
         </div>)}
       </section>
     </div>

@@ -36,7 +36,7 @@ directory or invitation emails. O03 removal/leave/transfer and O05 deletion rema
 unimplemented. O02 MFA/recovery/session/rate-limit production decisions remain.
 See [implementation, configuration and evidence](AUTH_WORKSPACES.md).
 
-2026-11-07 authorization: audit and controlled local remediation, plus a runtime-guarded read-only workspace view. Technical decisions: separate Auth success from finance authorization/deployment state; retain server-only cookie Auth (no browser client needed for this slice); locally generate RPC types; discover workspaces via a narrow public RPC; read page data in one stable PostgreSQL snapshot; invalidate private views on window/session changes. See [INTEGRATION_AUDIT.md](../INTEGRATION_AUDIT.md) for tests and remote approval gates. No product financial rules or O01–O05 lifecycle/operational decisions changed.
+2026-11-07 authorization: audit and controlled local remediation, plus a runtime-guarded read-only workspace view. Technical decisions: separate Auth success from finance authorization/deployment state; retain server-only cookie Auth (no browser client needed for this slice); locally generate RPC types; discover workspaces via a narrow public RPC; read page data in one stable PostgreSQL snapshot; invalidate private views on window/session changes. See [AUTH_WORKSPACES.md](AUTH_WORKSPACES.md) and [DATABASE.md](DATABASE.md) for implementation scope and hosted limitations. No product financial rules or O01–O05 lifecycle/operational decisions changed.
 
 | ID | Status | Decision | Rationale / consequence |
 |---|---|---|---|
@@ -180,3 +180,21 @@ Implementation 2026-12-13: migration 005 (local file; hosted application is a ma
 Consequence: supersedes AGENTS "no automatic mirroring or combined totals",
 R20/R34–R36 for shared, PRODUCT P03/P12/J05, and gives O01 a launch disposition (no
 reimbursement/debt; household money monitored through visible accounts).
+
+## 2026-12-13 — Account archive requires a zero balance (remediation slice 2)
+
+**Status:** accepted 2026-12-13 by the owner (given by sending the slice-2 coding-agent brief).
+
+Rule: an account can be archived only when its current balance (R14, through today in Asia/Jakarta)
+is exactly Rp0. Otherwise the edit dialog explains "Move or correct the remaining balance first"
+and shows the exact balance. Unarchive is always allowed. Archived accounts and categories leave
+entry pickers but keep history, report rows and their place in closing cash (R14, R22, R38).
+Uncategorized cannot be renamed or archived.
+
+Enforcement: the account dialog disables the switch; the server action re-reads the balance to name
+it (`archiveRefusal`); migration 006 enforces it in `save_financial_record` under the workspace lock
+(23514), keeps the original `archived_at` on later saves, and keeps the stored flag when a client omits
+`archived` (N1 SQL side).
+
+Evidence: `tests/db/database.test.mjs` (N1, D5, C9 subtest), `tests/unit/transaction-input.test.ts`,
+`tests/e2e/transactions.mjs` (Demo Day step 4).

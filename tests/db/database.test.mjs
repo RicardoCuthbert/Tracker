@@ -4,7 +4,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { randomUUID } from 'node:crypto';
 import { nativeDatabase } from './native-database.mjs';
-import { validateFinancialForm } from '../../src/features/transactions/validation.ts';
+import { archiveRefusal, archivesAccount, validateFinancialForm } from '../../src/features/transactions/validation.ts';
 
 test('database schema and real authenticated-role security', async (t) => {
   const db = process.env.TEST_DATABASE_URL ? await nativeDatabase(process.env.TEST_DATABASE_URL) : new PGlite();
@@ -229,6 +229,9 @@ test('database schema and real authenticated-role security', async (t) => {
     await denied(() => rpc('allocate_goal', [wa, randomUUID(), goal.id, savings.id, 'release', '100001']), '23514');
     await transaction(wa, { kind: 'transfer', amount: '150000', economic_date: date, account_id: savings.id, destination_account_id: cash.id });
     assert.equal((await rpc('read_workspace', [wa])).accounts.find(a => a.id === savings.id).shortfall, '50000');
+    // C9 (migration 006): archive needs an exact Rp0 balance, so move the rest out first; reservations may stay.
+    await denied(() => record(wa, 'account', { ...account('Savings'), id: savings.id, kind: 'savings', archived: true }, 1), '23514');
+    await transaction(wa, { kind: 'transfer', amount: '50000', economic_date: date, account_id: savings.id, destination_account_id: cash.id });
     const archived = await record(wa, 'account', { ...account('Savings'), id: savings.id, kind: 'savings', archived: true }, 1);
     await denied(() => rpc('allocate_goal', [wa, randomUUID(), goal.id, savings.id, 'reserve', '1']), '23514');
     await rpc('allocate_goal', [wa, randomUUID(), goal.id, savings.id, 'release', '100000']);
@@ -378,6 +381,84 @@ test('database schema and real authenticated-role security', async (t) => {
     assert.equal(new Set([...first, ...next].map(t => t.id)).size, 53);
     assert.ok([...first, ...next].every(t => t.economic_date >= '2026-01-01' && t.economic_date < '2026-02-01'));
     await as(alice);
+  });
+
+  await t.test('account and category rename/archive keep stored fields, history and the zero-balance archive rule (N1, D5, C9)', async () => {
+    const owner = randomUUID();
+    await admin(); await q('insert into auth.users values ($1,now())', [owner]);
+    await as(owner);
+    const w = await rpc('ensure_personal_workspace');
+    const read = () => rpc('read_workspace', [w]);
+    const stored = async id => (await read()).accounts.find(a => a.id === id);
+    // Same path as the server action: validate the form, check the archive rule against the stored balance, then write.
+    const submit = async (values) => {
+      const form = new FormData();
+      for (const [key, value] of Object.entries({ workspace: w, actor: owner, op: randomUUID(), id: randomUUID(), version: '0', ...values })) if (value !== undefined) form.set(key, value);
+      const input = validateFinancialForm(form, '2026-11-07');
+      if (!input.ok) return { refused: input.errors };
+      const { name, args } = input.command;
+      if (archivesAccount(input.command)) {
+        const refusal = archiveRefusal(args.p.id, (await read()).accounts.map(a => ({ id: a.id, archived: a.archived_at !== null, balance: a.balance })));
+        if (refusal) return { refused: refusal };
+      }
+      if (name === 'save_financial_record') return rpc(name, [args.w, args.op, args.entity, JSON.stringify(args.p), args.expected_version]);
+      return rpc(name, [args.w, args.op, JSON.stringify(args.p), args.expected_version]);
+    };
+    // Edits resend the stored row, as the account dialog does.
+    const edit = (row, values) => submit({ operation: 'account', id: row.id, version: String(row.version), name: row.name, kind: row.kind,
+      opening_date: row.opening_date, opening_balance: row.opening_balance, visible_to_partner: String(row.visible_to_partner),
+      archived: String(row.archived_at !== null), ...values });
+    const day = '2026-11-02';
+    const cash = await submit({ operation: 'account', name: 'Fixture Cash', kind: 'cash', opening_balance: '1.000.000', opening_date: day, visible_to_partner: 'true' });
+    const wallet = await submit({ operation: 'account', name: 'Fixture Wallet', kind: 'e-wallet', opening_balance: '0', opening_date: day });
+    const salary = await submit({ operation: 'category', name: 'Fixture Salary', kind: 'income' });
+    const food = await submit({ operation: 'category', name: 'Fixture Food', kind: 'expense' });
+    await submit({ operation: 'transaction', kind: 'income', amount: '200.000', account_id: wallet.id, category_id: salary.id, economic_date: day });
+    await submit({ operation: 'transaction', kind: 'transfer', amount: '200.000', account_id: wallet.id, destination_account_id: cash.id, economic_date: day });
+    await submit({ operation: 'transaction', amount: '30.000', account_id: cash.id, category_id: food.id, economic_date: day });
+
+    // N1: an edit that does not state the archive flag is refused instead of silently un-archiving.
+    assert.ok((await edit(await stored(cash.id), { name: 'X', archived: undefined })).refused?.archived);
+    // Renaming keeps partner visibility and kind can change.
+    await edit(await stored(cash.id), { name: 'Fixture Cash Renamed', kind: 'bank' });
+    const renamed = await stored(cash.id);
+    assert.equal(renamed.name, 'Fixture Cash Renamed'); assert.equal(renamed.kind, 'bank'); assert.equal(renamed.visible_to_partner, true); assert.equal(renamed.archived_at, null);
+
+    // C9: an account holding money cannot be archived; the refusal names the exact balance.
+    const refusal = (await edit(renamed, { archived: 'true' })).refused;
+    assert.match(refusal, /Move or correct the remaining balance first/); assert.match(refusal, /Rp1\.170\.000/);
+    assert.equal((await stored(cash.id)).archived_at, null);
+    // Zero balance with history archives; toggling visibility on the archived account keeps it archived.
+    await edit(await stored(wallet.id), { archived: 'true' });
+    assert.notEqual((await stored(wallet.id)).archived_at, null);
+    await edit(await stored(wallet.id), { visible_to_partner: 'true' });
+    const shown = await stored(wallet.id);
+    assert.notEqual(shown.archived_at, null, 'visibility toggle must not un-archive'); assert.equal(shown.visible_to_partner, true);
+    await edit(shown, { name: 'Fixture Wallet Closed' });
+    assert.notEqual((await stored(wallet.id)).archived_at, null, 'rename must not un-archive');
+    // Archived accounts keep their history and still count in closing cash.
+    const report = await rpc('monthly_report', [w, '2026-11-01']);
+    assert.equal(report.income, '200000'); assert.equal(report.closing_cash, '1170000');
+    assert.ok((await rpc('read_transactions', [w, '2026-11-01', '2026-12-01'])).some(t => t.postings.some(p => p.account_id === wallet.id)));
+    await denied(() => submit({ operation: 'transaction', amount: '1', account_id: wallet.id, economic_date: day }), '23514');
+    await edit(await stored(wallet.id), { archived: 'false' });
+    assert.equal((await stored(wallet.id)).archived_at, null);
+
+    // D5: categories rename and archive; history and report rows stay; Uncategorized cannot be archived or renamed.
+    const category = id => read().then(x => x.categories.find(c => c.id === id));
+    const editCategory = (row, values) => submit({ operation: 'category', id: row.id, version: String(row.version), name: row.name, kind: row.kind,
+      archived: String(row.archived_at !== null), ...values });
+    await editCategory(await category(food.id), { name: 'Fixture Meals', archived: 'true' });
+    const meals = await category(food.id);
+    assert.equal(meals.name, 'Fixture Meals'); assert.notEqual(meals.archived_at, null);
+    assert.deepEqual((await rpc('monthly_report', [w, '2026-11-01'])).categories.filter(c => c.category_id === food.id).map(c => c.spent), ['30000']);
+    await denied(() => submit({ operation: 'transaction', amount: '1', account_id: cash.id, category_id: food.id, economic_date: day }), '23514');
+    await editCategory(meals, { archived: 'false' });
+    assert.equal((await category(food.id)).archived_at, null);
+    assert.ok((await editCategory(await category(food.id), { archived: undefined })).refused?.archived, 'category edits must state the archive flag');
+    const uncategorized = (await read()).categories.find(c => c.is_system);
+    await denied(() => editCategory(uncategorized, { archived: 'true' }), '23514');
+    await denied(() => editCategory(uncategorized, { name: 'Misc' }), '23514');
   });
 
   await t.test('concurrent retries, refunds, reservations, revisions and expense locking', { skip: !db.connect && 'Run TEST_DATABASE_URL against dedicated local PostgreSQL for multiple connections' }, async () => {

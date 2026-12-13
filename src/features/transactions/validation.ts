@@ -1,5 +1,5 @@
-import { parseAmount } from '../../lib/prototype.ts';
-import { validWorkspaceId } from '../../lib/supabase/finance.ts';
+import { formatIDR, parseAmount } from '../../lib/prototype.ts';
+import { validWorkspaceId, type Account } from '../../lib/supabase/finance.ts';
 import type { Database } from '../../lib/supabase/database.types.ts';
 import { normalizeAmountInput } from './amount-input.ts';
 
@@ -27,6 +27,12 @@ export function validateFinancialForm(form: FormData, today: string): InputResul
   if (!/^(0|[1-9][0-9]{0,9})$/.test(version) || Number(version) > 2147483647) errors.version = 'This record is out of date. Reload and try again.';
   const expected_version = Number(version);
   const operation = get('operation');
+  // N1: the RPC upserts the whole row and clears archived_at when the flag is missing, so edits must state it.
+  const archived = () => {
+    const value = get('archived');
+    if (expected_version === 0 ? value === 'true' : value !== 'true' && value !== 'false') errors.archived = 'Reload this record and try again.';
+    return value === 'true';
+  };
   let command: FinancialCommand;
   if (operation === 'account') {
     const raw = normalizeAmountInput(get('opening_balance'));
@@ -41,12 +47,11 @@ export function validateFinancialForm(form: FormData, today: string): InputResul
     if (visible && visible !== 'true' && visible !== 'false') errors.visible_to_partner = 'Choose whether your partner can see this account.';
     command = { name: 'save_financial_record', args: { w, op, entity: 'account', expected_version,
       p: { id, name: name(), kind, opening_date: date('opening_date'), opening_balance: negative && amount !== '0' ? `-${amount}` : amount,
-        ...(visible ? { visible_to_partner: visible === 'true' } : {}) } } };
+        archived: archived(), ...(visible ? { visible_to_partner: visible === 'true' } : {}) } } };
   } else if (operation === 'category') {
     const kind = get('kind');
     if (!['income', 'expense'].includes(kind)) errors.kind = 'Choose income or expense.';
-    if (expected_version !== 0) errors.version = 'Only new categories are supported here.';
-    command = { name: 'save_financial_record', args: { w, op, entity: 'category', expected_version, p: { id, name: name(), kind } } };
+    command = { name: 'save_financial_record', args: { w, op, entity: 'category', expected_version, p: { id, name: name(), kind, archived: archived() } } };
   } else if (operation === 'split_income') {
     // SV10: 2–5 parts in different accounts that add up exactly to the typed total.
     const total = parseAmount(normalizeAmountInput(get('amount')));
@@ -89,4 +94,15 @@ export function validateFinancialForm(form: FormData, today: string): InputResul
     command = { name: 'save_transaction', args: { w, op, p, expected_version } };
   }
   return Object.keys(errors).length ? { ok: false, message: 'Check the highlighted fields.', errors } : { ok: true, actor, workspace: w, command };
+}
+
+export const archivesAccount = (command: FinancialCommand): command is Extract<FinancialCommand, { name: 'save_financial_record' }> => command.name === 'save_financial_record' && command.args.entity === 'account' &&
+  (command.args.p as Record<string, unknown>).archived === true;
+
+/** C9 owner rule: archive only an account whose current balance is exactly Rp0. An already archived account may be re-saved. */
+export function archiveRefusal(id: unknown, accounts: Pick<Account, 'id' | 'archived' | 'balance'>[]) {
+  const account = accounts.find(a => a.id === id);
+  if (!account) return 'This account is no longer available. Reload and try again.';
+  if (account.archived || BigInt(account.balance) === 0n) return null;
+  return `Move or correct the remaining balance first. Balance: ${formatIDR(account.balance)}.`;
 }

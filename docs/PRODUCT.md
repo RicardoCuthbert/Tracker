@@ -19,7 +19,7 @@ Implementation update — 2026-11-06: user separately authorized database/securi
 
 ## 1. Purpose and sources of truth
 
-2026-11-07: user authorized systematic staging audit, safe local remediation and a minimal guarded read-only integration path. See [audit evidence and blockers](../INTEGRATION_AUDIT.md). No full write workflows, remote migration/configuration changes or real-data launch approval.
+2026-11-07: user authorized systematic staging audit, safe local remediation and a minimal guarded read-only integration path. Current implementation scope and hosted limitations are summarized in [AUTH_WORKSPACES.md](AUTH_WORKSPACES.md) and [DATABASE.md](DATABASE.md). No full write workflows, remote migration/configuration changes or real-data launch approval.
 
 Build a private, web-first finance application for Cuthbert and Valen. Each person can understand their own finances, manage a household together, and enter everyday transactions without bookkeeping ambiguity. Correct amounts and access boundaries take priority over feature count.
 
@@ -108,7 +108,7 @@ Choose month/year -> inspect period income and net spending plus closing cash ->
 
 ### J05 — Establish shared household
 
-One person creates a shared workspace -> sees exact shared visibility explanation -> invites the other verified identity -> other person signs in and explicitly accepts. 2026-12-13: each person marks personal accounts "Tampilkan ke partner" (preview of disclosed fields in the form) -> both see those accounts, their transactions and combined visible-only totals in the read-only shared monitor. Unmarked accounts stay private. Rejoining and removal follow O03, not improvised UI behavior.
+One person creates a shared workspace -> sees exact shared visibility explanation -> invites the other verified identity -> other person signs in and explicitly accepts. 2026-12-13: each person marks personal accounts "Show to partner" (preview of disclosed fields in the form) -> both see those accounts, their transactions and combined visible-only totals in the read-only shared monitor. Unmarked accounts stay private. Rejoining and removal follow O03, not improvised UI behavior.
 
 ### J06 — Reserve savings
 

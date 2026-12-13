@@ -34,6 +34,7 @@ if (config) {
     allocate_goal: { w, op: w, goal: w, account: w, direction: 'reserve', amount: '1' },
     archive_goal: { w, op: w, goal: w, expected_version: 0, release_reservations: false }, read_audit: { w },
     save_split_income: { w, op: w, p: {} }, read_shared_view: { w, month_start: '2026-01-01' },
+    read_transaction_page: { w, from_date: '2026-01-01', until_date: '2026-02-01' }, read_workspace_overview_v2: { w, month_start: '2026-01-01' },
   };
   for (const [name, payload] of Object.entries(args)) {
     // No authenticated JWT: correctly deployed RPCs deny EXECUTE before their body.
