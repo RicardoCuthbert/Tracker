@@ -1,9 +1,10 @@
 import { redirect } from 'next/navigation';
+import { cookies } from 'next/headers';
 import { verifiedSession } from '@/lib/supabase/session';
 import { financeReader, validWorkspaceId } from '@/lib/supabase/finance';
 import { financialError, monthRange } from '@/lib/supabase/errors';
 import { categoryColors, jakartaDate } from '@/lib/prototype';
-import { listQuery } from '@/features/transactions/ledger-days';
+import { listQuery, searchCookie } from '@/features/transactions/ledger-days';
 import { FinancialNotice, LiveHeading } from '@/features/workspaces/views';
 
 const failure = (node: React.ReactNode) => ({ view: <main className="live-discovery">{node}</main> }) as const;
@@ -40,7 +41,8 @@ export async function loadWorkspace({ params, searchParams }: WorkspaceParams, {
   if (!snapshot.ok) return failure(<><LiveHeading email={session.user.email} /><FinancialNotice error={snapshot.error} retry={retry} /></>);
   // The snapshot already holds the unfiltered newest-first first page; filters and later pages read their own page.
   let transactions = snapshot.data.transactions;
-  const query = paging ? listQuery(search, range, today) : { filters: {}, filtered: false, cursor: undefined };
+  const query = paging ? listQuery(search, range, today, { value: (await cookies()).get(searchCookie)?.value, user: session.user.id })
+    : { filters: {}, filtered: false, cursor: undefined };
   if (!query) return failure(<section className="panel"><h2>That page of transactions couldn’t be opened</h2><a className="text-link" href={`/w/${w}/transactions?month=${range.month}`}>Back to the first page</a></section>);
   if (query.filtered || query.cursor) {
     const page = await reader.transactions(w, range.start, range.until, query.cursor, query.filters);

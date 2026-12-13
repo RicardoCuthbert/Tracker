@@ -102,10 +102,18 @@ for (const operation of ['account','category','transaction','void']) {
   });
   assert.equal(response.status,303); assert.match(response.headers.get('location'),/^\/sign-in/);
 }
+// D4: the search POST never echoes its text into a redirect, is never cached, and sets nothing without a verified session.
+for (const [workspace, destination] of [['00000000-0000-4000-8000-000000000000','/sign-in'],['not-a-workspace','/workspaces']]) {
+  const form = new URLSearchParams({ month:'2026-12', q:'private grab note', account:'00000000-0000-4000-8000-000000000000' });
+  const response = await fetch(new URL(`/w/${workspace}/transactions/search`,base), { method:'POST', body:form, redirect:'manual', signal:AbortSignal.timeout(15000) });
+  assert.equal(response.status,303); assert.equal(response.headers.get('location'),destination);
+  assert.equal(response.headers.get('cache-control'),'private, no-store'); assert.equal(response.headers.get('set-cookie'),null);
+  secured(response,'/w/<id>/transactions/search');
+}
 const callback = await request('/auth/callback?next=https://untrusted.example');
 assert.match(callback.headers.get('cache-control'),/no-store/);
 if (config) {
   assert.equal(callback.status,307);
   assert.equal(callback.headers.get('location'),`${config.site}/sign-in?status=failed`);
 } else assert.equal(callback.status,503);
-console.log('PASS local production HTTP: live entry redirects, sign-in/signup forms, signed-out routes and forgot-password form, PWA manifest/icons, closed sample routes, direct workspace/financial/password action POSTs, no-store and security headers (/, /sign-in, /w/<id>, manifest) and fixed callback destination. No hosted authenticated or OAuth-consent claim.');
+console.log('PASS local production HTTP: live entry redirects, sign-in/signup forms, signed-out routes and forgot-password form, PWA manifest/icons, closed sample routes, direct workspace/financial/password action POSTs, search POST without text in Location or cookie, no-store and security headers (/, /sign-in, /w/<id>, manifest) and fixed callback destination. No hosted authenticated or OAuth-consent claim.');

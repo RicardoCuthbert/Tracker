@@ -129,8 +129,15 @@ The shared workspace has no edit controls. Playwright `1.66.0` is now a devDepen
 ## Update 2026-12-13 — newest first, search and filters (remediation slice 3)
 
 Lists are newest first: economic date, then entry time, then ID (migration 006). Overview shows the month's
-latest five. Transactions has a GET filter form: search notes (literal, case-insensitive, ≤100 characters),
+latest five. Transactions has a filter form: search notes (literal, case-insensitive, ≤100 characters),
 account, category (refunds follow their expense) and type, all inside the chosen month; "Next page" keeps the
 filters. Each account row has a **History** link to its filtered list, where every row shows the exact account
-balance after that entry (computed in SQL). Privacy note: the search text is part of the URL, so it reaches
-browser history and hosting request logs; see the slice-3 report for the form-post alternative.
+balance after that entry (computed in SQL).
+
+Search text never enters a URL (owner decision 2026-12-13): the form posts to
+`/w/<id>/transactions/search`, which sets cookie `fp_search` (httpOnly, Secure, SameSite=Lax, no max-age,
+path `/w/<id>/transactions`, value `{u: user id, q}`) and 303-redirects with `Cache-Control: private, no-store`
+to a URL holding only month and account/category/type IDs. The list reads `q` from that cookie only and
+ignores it for another user; a `q` in the URL is ignored. Empty search or **Clear search** deletes it;
+sign-out deletes it while still signed in. Paging and month changes keep it. Tests: `tests/unit/ledger-days.test.ts`,
+`scripts/http-smoke.mjs` (signed-out POST), `tests/e2e/transactions.mjs` (cookie attributes, paging, sign-out).

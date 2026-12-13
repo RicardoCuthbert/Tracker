@@ -21,14 +21,22 @@ const kinds = ['income', 'expense', 'transfer', 'refund', 'correction'];
 // The cursor timestamp goes back to SQL as typed; a Date round trip would drop microseconds and skip or repeat rows.
 const timestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}(:\d{2})?)$/;
 
-/** Transactions URL → filters and keyset cursor (D4). Only IDs, a type and the typed search text; null when anything is malformed. */
-export function listQuery(search: Search, range: { start: string; until: string }, today: string):
+// D4: search text never enters a URL (history, request logs); it lives in this httpOnly cookie, path-scoped and bound to the user.
+export const searchCookie = 'fp_search';
+/** Typed search text: trimmed, at most 100 characters; null when longer. */
+export const searchText = (raw: string) => { const q = raw.trim(); return q.length > 100 ? null : q; };
+const savedSearch = (value: string | undefined, user: string) => {
+  try { const v = JSON.parse(value ?? ''); return v?.u === user && typeof v.q === 'string' ? searchText(v.q) ?? '' : ''; } catch { return ''; }
+};
+
+/** Transactions URL + saved search → filters and keyset cursor (D4). A URL q is ignored; null when anything else is malformed. */
+export function listQuery(search: Search, range: { start: string; until: string }, today: string, saved?: { value?: string; user: string }):
   { filters: TransactionFilters; filtered: boolean; cursor?: TransactionCursor } | null {
   const get = (key: string) => { const v = search[key]; return v === undefined ? '' : typeof v === 'string' ? v : null; };
-  const [account, category, kind, typed, date, created, after] = ['account', 'category', 'kind', 'q', 'afterDate', 'afterCreated', 'afterId'].map(get);
-  const q = typed?.trim();
-  if ([account, category, kind, typed, date, created, after].some(v => v === null) || (account && !validWorkspaceId(account)) ||
-    (category && !validWorkspaceId(category)) || (kind && !kinds.includes(kind)) || q!.length > 100) return null;
+  const [account, category, kind, date, created, after] = ['account', 'category', 'kind', 'afterDate', 'afterCreated', 'afterId'].map(get);
+  const q = saved ? savedSearch(saved.value, saved.user) : '';
+  if ([account, category, kind, date, created, after].some(v => v === null) || (account && !validWorkspaceId(account)) ||
+    (category && !validWorkspaceId(category)) || (kind && !kinds.includes(kind))) return null;
   const filters: TransactionFilters = { ...(account ? { account_id: account } : {}), ...(category ? { category_id: category } : {}),
     ...(kind ? { kind } : {}), ...(q ? { q } : {}) };
   const query = { filters, filtered: Object.keys(filters).length > 0 };
@@ -40,7 +48,7 @@ export function listQuery(search: Search, range: { start: string; until: string 
 
 export function listHref(path: string, month: string, filters: TransactionFilters, cursor?: TransactionCursor) {
   const params = new URLSearchParams({ month });
-  for (const [key, name] of [['account_id', 'account'], ['category_id', 'category'], ['kind', 'kind'], ['q', 'q']] as const)
+  for (const [key, name] of [['account_id', 'account'], ['category_id', 'category'], ['kind', 'kind']] as const)
     if (filters[key]) params.set(name, filters[key]!);
   if (cursor) { params.set('afterDate', cursor.date); params.set('afterCreated', cursor.createdAt); params.set('afterId', cursor.id); }
   return `${path}?${params}`;

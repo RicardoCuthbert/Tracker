@@ -198,3 +198,10 @@ it (`archiveRefusal`); migration 006 enforces it in `save_financial_record` unde
 
 Evidence: `tests/db/database.test.mjs` (N1, D5, C9 subtest), `tests/unit/transaction-input.test.ts`,
 `tests/e2e/transactions.mjs` (Demo Day step 4).
+
+## Search text stays out of URLs (accepted 2026-12-13)
+
+Owner decision: notes search is posted, not sent as `?q=`. A URL query survives sign-out in browser history
+and autocomplete (cannot be cleared on logout) and lands in hosting request logs. Account/category/type IDs and
+the keyset cursor stay as GET parameters (opaque). Mechanism and tests: TRANSACTION_MANAGEMENT.md, update
+2026-12-13.

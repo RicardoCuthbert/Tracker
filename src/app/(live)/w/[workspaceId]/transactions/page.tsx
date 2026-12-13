@@ -25,8 +25,8 @@ export default async function TransactionsPage(request: WorkspaceParams) {
       <div className="heading-actions"><MonthNav month={range.month} current={today.slice(0, 7)} path={path} />
         <FinancialDialog key={key('transaction')} {...formProps} operation="transaction" className="add-transaction" disabled={!accounts.some(a => !a.archived)} /></div>
     </div>
-    {/* D4: GET keeps filters shareable and back-button friendly; only IDs, a type and the typed search text enter the URL. */}
-    <form method="get" action={path} className="search-row enter-late" role="search" aria-label="Filter transactions">
+    {/* D4: posts to ./search, which keeps the typed text in a user-bound httpOnly cookie and redirects to a URL with only month and ID/type filters. */}
+    <form method="post" action={`${path}/search`} className="search-row enter-late" role="search" aria-label="Filter transactions">
       <input type="hidden" name="month" value={range.month} />
       <div className="search-field"><Search size={18} aria-hidden="true" /><label htmlFor="transaction-search" className="sr-only">Search notes</label>
         <Input id="transaction-search" type="search" name="q" defaultValue={filters.q ?? ''} maxLength={100} placeholder="Search notes" autoComplete="off" /></div>
@@ -40,7 +40,8 @@ export default async function TransactionsPage(request: WorkspaceParams) {
       <select id="transaction-kind" name="kind" defaultValue={filters.kind ?? ''}><option value="">All types</option>
         {['expense', 'income', 'transfer', 'refund', 'correction'].map(k => <option key={k} value={k}>{k.charAt(0).toUpperCase() + k.slice(1)}</option>)}</select>
       <Button type="submit" variant="outline">Filter</Button>
-      {Object.keys(filters).length > 0 && <a className="text-link" href={listHref(path, range.month, {})}>Clear filters</a>}
+      {filters.q && <Button type="submit" variant="outline" name="clear" value="search">Clear search</Button>}
+      {(filters.account_id || filters.category_id || filters.kind) && <a className="text-link" href={listHref(path, range.month, {})}>Clear filters</a>}
     </form>
     <section className="panel live-transactions enter-late" aria-label={`Transactions in ${monthLabel(range.month)}`}>
       {transactions.length === 0 ? <EmptyState illustration="transactions"

@@ -358,12 +358,47 @@ try {
   await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running'));
   await page.screenshot({ path: 'test-results/transactions-account-history-320.png' });
   await page.getByRole('link', { name: 'Clear filters', exact: true }).click();
+  // D4: 50 more matching notes, so the search spans two pages.
+  const seed = (await rpcAs(users[0], 'read_transaction_page', [w, `${month}-01`, `${Number(month.slice(0, 4)) + 1}-01-01`, null, 1, JSON.stringify({ q: 'Fixture groceries' })]))[0];
+  for (let i = 0; i < 50; i++) await rpcAs(users[0], 'save_transaction', [w, randomUUID(), JSON.stringify({ kind: 'expense', amount: '1000',
+    account_id: seed.postings[0].account_id, category_id: seed.category_id, economic_date: today, description: `Bulk groceries ${i}` }), 0]);
+  await page.reload();
   await page.getByRole('searchbox', { name: 'Search notes' }).fill('GROCERIES');
+  const posted = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === `/w/${w}/transactions/search`);
   await page.getByRole('button', { name: 'Filter', exact: true }).click();
-  await page.waitForURL(/q=GROCERIES/);
-  const found = await page.locator('.ledger-rows .entry-title').allInnerTexts();
-  assert.ok(found.length > 0 && found.every(text => /groceries/i.test(text)), `search results: ${found}`);
+  const postResponse = await posted, postHeaders = await postResponse.allHeaders();
+  assert.equal(postResponse.status(), 303);
+  assert.doesNotMatch(postHeaders.location, /groceries|q=/i, 'Search text never enters the redirect URL');
+  assert.equal(postHeaders['cache-control'], 'private, no-store');
+  await page.getByRole('button', { name: 'Clear search', exact: true }).waitFor();
+  assert.doesNotMatch(page.url(), /groceries|q=/i);
+  const searchCookie = (await contexts[0].cookies(page.url())).find(c => c.name === 'fp_search');
+  assert.ok(searchCookie && searchCookie.httpOnly && searchCookie.secure && searchCookie.sameSite === 'Lax' && searchCookie.path === `/w/${w}/transactions` && searchCookie.expires === -1,
+    `search cookie must be httpOnly, Secure, Lax, path-scoped, session-only: ${JSON.stringify({ ...searchCookie, value: undefined })}`);
+  const matching = async () => { const titles = await page.locator('.ledger-rows .entry-title').allInnerTexts(); assert.ok(titles.length > 0 && titles.every(t => /groceries/i.test(t)), `search results: ${titles}`); return titles; };
+  assert.equal((await matching()).length, 50);
   assert.equal(await page.locator('.ledger-rows .entry-tag', { hasText: /^Balance/ }).count(), 0, 'No running balance outside an account view');
+  await page.getByRole('link', { name: 'Next page', exact: true }).click();
+  await page.waitForURL(/afterId=/);
+  assert.doesNotMatch(page.url(), /groceries|q=/i);
+  assert.equal((await matching()).length, 1, 'Next page stays filtered');
+  assert.equal(await page.getByRole('searchbox', { name: 'Search notes' }).inputValue(), 'GROCERIES');
+  await page.goto(`${origin}/w/${w}/transactions?month=${month}&q=Salary`);
+  await page.getByRole('button', { name: 'Clear search', exact: true }).waitFor();
+  await matching(); // A URL q from an old link is ignored; the saved search still applies.
+  await page.getByRole('link', { name: /^Previous month/ }).click();
+  await page.getByRole('heading', { name: 'No matching transactions', exact: true }).waitFor();
+  assert.equal(await page.getByRole('searchbox', { name: 'Search notes' }).inputValue(), 'GROCERIES', 'Search survives month changes');
+  const authCookie = (await contexts[0].cookies()).find(c => c.name === 'sb-127-auth-token');
+  await page.getByRole('button', { name: /^Account: / }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await page.waitForURL(`${origin}/sign-in`);
+  assert.equal((await contexts[0].cookies(`${origin}/w/${w}/transactions`)).some(c => c.name === 'fp_search'), false, 'Sign-out deletes the saved search');
+  await contexts[0].addCookies([authCookie]);
+  await page.goto(`${origin}/w/${w}/transactions?month=${month}`);
+  await page.getByRole('heading', { name: 'Transactions', exact: true }).waitFor();
+  assert.equal(await page.getByRole('searchbox', { name: 'Search notes' }).inputValue(), '', 'Signing back in starts without the old search');
+  assert.equal(await page.getByRole('button', { name: 'Clear search', exact: true }).count(), 0);
   await page.goto(`${origin}/w/${w}`);
   await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
   await page.getByLabel('Notes (optional)').fill('Draft belonging to the old identity');
@@ -383,7 +418,7 @@ try {
     assert.equal(await sample.locator('.mock-note').count(), 0, 'Production build never shows prototype sample balances');
   }
   assert.deepEqual(errors, []);
-  console.log('PASS local browser: id-ID Rp/dot input identical to display and caret editing, empty income category recovery/selection with retained draft, account/category creation, expense default, validation/draft, committed-lost retry across blur/access failure, concealed portals, conflict, income, transfer, edit/date/void, month empty state, 320px reflow, identity-change draft clearing, two isolated identities, private denial, read-only shared monitor with partner visibility toggle, account rename/archive (Rp0 rule) and category archive leaving pickers, account history with running balance, notes search, and sample routes closed in production. Real SQL/RLS; fixture Auth adapter only.');
+  console.log('PASS local browser: id-ID Rp/dot input identical to display and caret editing, empty income category recovery/selection with retained draft, account/category creation, expense default, validation/draft, committed-lost retry across blur/access failure, concealed portals, conflict, income, transfer, edit/date/void, month empty state, 320px reflow, identity-change draft clearing, two isolated identities, private denial, read-only shared monitor with partner visibility toggle, account rename/archive (Rp0 rule) and category archive leaving pickers, account history with running balance, notes search kept out of URLs (cookie attributes, paging, month change, cleared on sign-out), and sample routes closed in production. Real SQL/RLS; fixture Auth adapter only.');
 } catch (error) {
   console.error(appOutput);
   for (const context of browser?.contexts() ?? []) for (const p of context.pages()) {

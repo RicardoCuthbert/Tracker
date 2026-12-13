@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupByDay, listHref, listQuery, showingLabel } from '../../src/features/transactions/ledger-days.ts';
+import { groupByDay, listHref, listQuery, searchText, showingLabel } from '../../src/features/transactions/ledger-days.ts';
 
 const entry = (id: string, economicDate: string, kind: string, amount: string, voided = false) => ({ id, economicDate, kind, amount, voided,
   description: '', version: 1, accountId: 'a', destinationAccountId: null, categoryId: null, paidBy: null, createdAt: '' });
@@ -23,19 +23,29 @@ test('page header counts only the entries on this page, never claiming a month t
   assert.equal(showingLabel(50), 'Showing 50 entries');
 });
 
-test('list URL query: IDs, type and typed search only; cursors keep the exact database timestamp; malformed input is refused (D4)', () => {
+test('list URL query: IDs and type only; search comes from the user-bound cookie; cursors keep the exact database timestamp (D4)', () => {
   const range = { start: '2026-12-01', until: '2027-01-01' };
-  const id = '11111111-1111-4111-8111-111111111111';
+  const id = '11111111-1111-4111-8111-111111111111', other = '22222222-2222-4222-8222-222222222222';
   const created = '2026-12-05T03:04:05.123456+00:00';
+  const saved = (value: unknown, user = id) => ({ value: typeof value === 'string' ? value : JSON.stringify(value), user });
   assert.deepEqual(listQuery({}, range, '2026-12-13'), { filters: {}, filtered: false });
-  assert.deepEqual(listQuery({ account: '', category: '', kind: '', q: '  ' }, range, '2026-12-13'), { filters: {}, filtered: false });
-  assert.deepEqual(listQuery({ account: id, kind: 'refund', q: ' Grab ', afterDate: '2026-12-05', afterCreated: created, afterId: id }, range, '2026-12-13'),
+  assert.deepEqual(listQuery({ account: '', category: '', kind: '' }, range, '2026-12-13'), { filters: {}, filtered: false });
+  // A q in the URL (old links) is ignored, never an error and never a search.
+  assert.deepEqual(listQuery({ q: 'Grab' }, range, '2026-12-13'), { filters: {}, filtered: false });
+  assert.deepEqual(listQuery({ q: ['a', 'b'] }, range, '2026-12-13', saved({ u: id, q: 'meal' })), { filters: { q: 'meal' }, filtered: true });
+  assert.deepEqual(listQuery({ account: id, kind: 'refund', afterDate: '2026-12-05', afterCreated: created, afterId: id }, range, '2026-12-13', saved({ u: id, q: ' Grab ' })),
     { filters: { account_id: id, kind: 'refund', q: 'Grab' }, filtered: true, cursor: { date: '2026-12-05', createdAt: created, id } });
-  for (const bad of [{ account: 'x' }, { category: id.slice(1) }, { kind: 'gift' }, { q: 'x'.repeat(101) }, { q: ['a', 'b'] },
+  for (const cookie of [saved({ u: other, q: 'Grab' }), saved({ u: id, q: 'x'.repeat(101) }), saved({ u: id, q: 5 }), saved('not json'), saved({ u: id, q: '   ' }), { user: id }])
+    assert.deepEqual(listQuery({}, range, '2026-12-13', cookie), { filters: {}, filtered: false }, JSON.stringify(cookie));
+  assert.equal(searchText(' 100% grab '), '100% grab');
+  assert.equal(searchText('x'.repeat(100)), 'x'.repeat(100));
+  assert.equal(searchText('x'.repeat(101)), null);
+  for (const bad of [{ account: 'x' }, { category: id.slice(1) }, { kind: 'gift' },
     { afterDate: '2026-12-05', afterId: id }, { afterDate: '2026-11-30', afterCreated: created, afterId: id },
     { afterDate: '2026-12-05', afterCreated: '5 Dec', afterId: id }, { afterDate: '2026-12-14', afterCreated: created, afterId: id }])
     assert.equal(listQuery(bad, range, '2026-12-13'), null, JSON.stringify(bad));
+  // Paging links never carry the search text.
   assert.equal(listHref('/w/x/transactions', '2026-12', { account_id: id, q: '100% grab' }, { date: '2026-12-05', createdAt: created, id }),
-    `/w/x/transactions?month=2026-12&account=${id}&q=100%25+grab&afterDate=2026-12-05&afterCreated=2026-12-05T03%3A04%3A05.123456%2B00%3A00&afterId=${id}`);
+    `/w/x/transactions?month=2026-12&account=${id}&afterDate=2026-12-05&afterCreated=2026-12-05T03%3A04%3A05.123456%2B00%3A00&afterId=${id}`);
   assert.equal(listHref('/w/x/transactions', '2026-12', {}), '/w/x/transactions?month=2026-12');
 });

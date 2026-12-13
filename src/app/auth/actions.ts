@@ -2,10 +2,13 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { authConfig } from "@/lib/supabase/config";
 import { credentials, emailAddress } from "@/lib/supabase/credentials";
 import { verifiedSession } from "@/lib/supabase/session";
+import { financeReader } from "@/lib/supabase/finance";
+import { searchCookie } from "@/features/transactions/ledger-days";
 
 export async function signInPassword(_state: { message: string }, form: FormData) {
   const input = credentials(form);
@@ -92,6 +95,10 @@ export async function signOut() {
   let failed = false;
   try {
     const supabase = await createClient();
+    // D4: the saved search is path-scoped to the personal workspace's Transactions page; delete it there while still signed in.
+    const list = await financeReader(supabase).listWorkspaces();
+    const personal = list.ok ? list.data.find(w => w.kind === 'personal') : undefined;
+    if (personal) (await cookies()).set(searchCookie, '', { httpOnly: true, secure: true, sameSite: 'lax', path: `/w/${personal.id}/transactions`, maxAge: 0 });
     const { error } = await supabase.auth.signOut();
     failed = Boolean(error);
   } catch { failed = true; }
