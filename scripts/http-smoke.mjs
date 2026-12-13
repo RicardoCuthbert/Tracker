@@ -15,13 +15,28 @@ for (const path of ['/', '/accounts', '/transactions']) {
 const login = await request('/sign-in');
 assert.equal(login.status,200); assert.match(login.headers.get('cache-control'),/no-store/);
 const body = await login.text(); assert.match(body,/Continue with Google/);
+assert.match(body,/href="\/forgot-password"/); assert.doesNotMatch(body,/href="\/budgets"/);
+const forgot = await request('/forgot-password');
+assert.equal(forgot.status,200); assert.match(forgot.headers.get('cache-control'),/no-store/);
+const forgotBody = await forgot.text();
+assert.match(forgotBody,/Reset your password/); assert.match(forgotBody,/name="email"/); assert.doesNotMatch(forgotBody,/name="password"/);
 assert.match(body,/name="email"/); assert.match(body,/name="password"/);
 const signup = await request('/sign-up');
 assert.equal(signup.status,200); assert.match(signup.headers.get('cache-control'),/no-store/);
 const signupBody = await signup.text();
 assert.match(signupBody,/Create your account/); assert.match(signupBody,/autocomplete="new-password"/i);
 assert.equal(/<button\b[^>]*\sdisabled(?:[=\s>])[^>]*>Continue with Google/.test(body),!config);
-for (const path of ['/auth/ready','/workspaces','/w/00000000-0000-4000-8000-000000000000']) {
+// Production closes the prototype screens: they redirect into the guarded live app.
+for (const path of ['/budgets','/goals','/settings']) {
+  const response = await request(path);
+  if (response.status === 307) assert.equal(response.headers.get('location'),'/workspaces');
+  else {
+    const html = await response.text();
+    assert.ok(/NEXT_REDIRECT;replace;\/workspaces;307;|http-equiv="refresh"[^>]*\/workspaces/i.test(html), `${path} must redirect to /workspaces`);
+    assert.doesNotMatch(html,/mock-note|Preview with sample data/);
+  }
+}
+for (const path of ['/auth/ready','/auth/reset','/workspaces','/w/00000000-0000-4000-8000-000000000000']) {
   const response = await request(path);
   if (response.status === 307) assert.match(response.headers.get('location'),/^\/sign-in/);
   else {
@@ -50,6 +65,15 @@ for (const operation of ['create','invite','accept']) {
   });
   assert.equal(response.status,303); assert.match(response.headers.get('location'),/^\/sign-in/);
 }
+const passwordActionId = Object.entries(manifest.node).find(([,entry]) => entry.exportedName === 'updatePassword')?.[0];
+assert.ok(passwordActionId, 'Password update action must exist in the production build');
+{
+  const form = new FormData(); form.set(`$ACTION_ID_${passwordActionId}`,''); form.set('password','fixture-password-123');
+  const response = await fetch(new URL('/auth/reset',base), {
+    method:'POST',body:form,headers:{Origin:base.origin},redirect:'manual',signal:AbortSignal.timeout(15000),
+  });
+  assert.equal(response.status,303); assert.match(response.headers.get('location'),/^\/sign-in/);
+}
 const financialActionId = Object.entries(manifest.node).find(([,entry]) => entry.exportedName === 'saveFinancial')?.[0];
 assert.ok(financialActionId, 'Financial server action must exist in the production build');
 for (const operation of ['account','category','transaction','void']) {
@@ -66,4 +90,4 @@ if (config) {
   assert.equal(callback.status,307);
   assert.equal(callback.headers.get('location'),`${config.site}/sign-in?status=failed`);
 } else assert.equal(callback.status,503);
-console.log('PASS local production HTTP: live entry redirects, sign-in/signup forms, signed-out routes and direct workspace/financial action POSTs, no-store headers and fixed callback destination. No hosted authenticated or OAuth-consent claim.');
+console.log('PASS local production HTTP: live entry redirects, sign-in/signup forms, signed-out routes and forgot-password form, closed sample routes, direct workspace/financial/password action POSTs, no-store headers and fixed callback destination. No hosted authenticated or OAuth-consent claim.');

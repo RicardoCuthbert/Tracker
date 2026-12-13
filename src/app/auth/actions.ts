@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { authConfig } from "@/lib/supabase/config";
-import { credentials } from "@/lib/supabase/credentials";
+import { credentials, emailAddress } from "@/lib/supabase/credentials";
+import { verifiedSession } from "@/lib/supabase/session";
 
 export async function signInPassword(_state: { message: string }, form: FormData) {
   const input = credentials(form);
@@ -36,6 +37,40 @@ export async function signUp(_state: { message: string }, form: FormData) {
     redirect('/auth/ready');
   }
   return { message: 'Check your inbox to confirm your email. Already have an account? Sign in instead.' };
+}
+
+export async function requestPasswordReset(_state: { message: string }, form: FormData) {
+  const email = emailAddress(form);
+  if (!email) return { message: 'Enter a valid email.' };
+  const config = authConfig();
+  if (!config) return { message: 'Sign-in isn’t set up on this server yet.' };
+  try {
+    const client = await createClient();
+    // Supabase answers the same for unknown emails, so this never reveals who has an account.
+    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: `${config.site}/auth/callback` });
+    if (error) return { message: 'We couldn’t send a reset link right now. Wait a minute and try again.' };
+  } catch { return { message: 'We couldn’t reach the sign-in service. Try again.' }; }
+  return { message: 'If that email has an account, a reset link is on its way. Open it in this or any browser.' };
+}
+
+export async function updatePassword(_state: { message: string }, form: FormData) {
+  const session = await verifiedSession();
+  if (!session.ok) {
+    if (session.reason !== 'unavailable') redirect('/sign-in');
+    return { message: 'We couldn’t confirm you’re signed in. Try again.' };
+  }
+  const password = form instanceof FormData ? form.get('password') : null;
+  if (typeof password !== 'string' || password.length < 8 || password.length > 1024) return { message: 'Enter a password of at least 8 characters.' };
+  try {
+    const { error } = await session.client.auth.updateUser({ password });
+    if (error) return { message: error.code === 'same_password' ? 'Choose a password different from your current one.'
+      : error.code === 'reauthentication_needed' ? 'For safety, sign in again (or open a fresh reset link), then set the new password.'
+      : 'That password couldn’t be saved. Try a longer or less common one.' };
+  } catch { return { message: 'We couldn’t confirm the new password was saved. Try again.' }; }
+  // Password is already changed; failing to end other sessions must not report the change as failed.
+  try { await session.client.auth.signOut({ scope: 'others' }); } catch { /* best effort */ }
+  revalidatePath('/', 'layout');
+  redirect('/auth/ready?status=password-updated');
 }
 
 export async function signInGoogle() {

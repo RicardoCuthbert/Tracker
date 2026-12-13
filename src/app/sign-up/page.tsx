@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export default function SignUpPage() {
   return <AuthLayout><SessionChanged />
     <h1>Create your account</h1><p className="muted">Confirm your email and your private workspace is ready.</p>
-    <AuthForm signup configured={Boolean(authConfig())} />
+    <AuthForm mode="sign-up" configured={Boolean(authConfig())} />
     <p className="small">Already have an account? <Link className="text-link" href="/sign-in">Sign in</Link></p>
   </AuthLayout>;
 }

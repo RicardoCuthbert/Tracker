@@ -16,7 +16,7 @@
 
 **Finance Planner** membantu mencatat akun, pemasukan, pengeluaran, dan transfer dalam workspace pribadi atau bersama. Ringkasan bulanan memakai nilai **IDR rupiah utuh**, tanggal finansial **Asia/Jakarta**, serta tabel kategori dengan nominal persis di samping grafik.
 
-> **Status:** alur transaksi dan branding telah diimplementasikan serta diuji secara lokal. Budgets, goals, dan settings masih berupa **sample prototype**. Verifikasi Supabase hosted dan persetujuan rilis belum selesai; jangan gunakan data keuangan nyata dahulu.
+> **Status:** alur transaksi dan branding telah diimplementasikan serta diuji secara lokal. Budgets, goals, dan settings masih berupa **sample prototype** yang hanya terbuka di `npm run dev`. Verifikasi Supabase hosted dan persetujuan rilis belum selesai; jangan gunakan data keuangan nyata dahulu.
 
 <a id="preview"></a>
 
@@ -48,7 +48,7 @@ Screenshot berikut memakai identitas dan transaksi sintetis dari pengujian lokal
 
 | Bagian | Implementasi saat ini | Batas |
 | --- | --- | --- |
-| Autentikasi | Email/password, konfirmasi email, Google OAuth bila dikonfigurasi | Delivery email dan consent Google hosted belum diverifikasi |
+| Autentikasi | Email/password, konfirmasi email, lupa password via email, Google OAuth bila dikonfigurasi | Delivery email dan consent Google hosted belum diverifikasi |
 | Workspace pribadi | Provisioning untuk identitas terverifikasi; akses data terisolasi | Berpindah workspace tidak mengubah identitas |
 | Workspace bersama | Pembuatan workspace, undangan berbasis UUID, penerimaan eksplisit | Undangan hanya di aplikasi; tidak mengirim email |
 | Akun & kategori | Saldo awal akun; kategori pemasukan/pengeluaran | Belum ada koneksi bank atau lifecycle kategori lengkap |
@@ -56,11 +56,11 @@ Screenshot berikut memakai identitas dan transaksi sintetis dari pengujian lokal
 | Ringkasan bulanan | Income, net spending, closing cash, donut kategori dan tabel nominal persis | Perhitungan scoped per workspace; tanpa total gabungan pribadi/shared |
 | Penyimpanan & konflik | Konfirmasi setelah tersimpan, retry idempoten, pemeriksaan versi | Konflik membutuhkan reload; draft hanya di memori |
 | Identitas visual | Logo kucing, ikon aplikasi, ilustrasi empty state, desktop/mobile navigation | Ilustrasi melengkapi konteks, bukan menyatakan saldo atau sukses |
-| Budgets, goals, settings | Preview berlabel sample dengan state loading/empty/error | Belum menjadi fitur tulis keuangan live |
+| Budgets, goals, settings | Preview berlabel sample khusus dev; build produksi mengalihkan ke `/workspaces` | Belum menjadi fitur tulis keuangan live |
 
 **Alur utama:** masuk → pilih workspace → tambah akun dan saldo awal → catat transaksi → periksa bulan dan kategori.
 
-Route live: `/workspaces` dan `/w/[workspaceId]`. `/`, `/accounts`, serta `/transactions` mengarah ke discovery workspace. Preview terpisah tersedia di `/budgets`, `/goals`, dan `/settings`.
+Route live: `/workspaces` dan `/w/[workspaceId]`. `/`, `/accounts`, serta `/transactions` mengarah ke discovery workspace. Lupa password: `/forgot-password` → link email → `/auth/reset`. Preview sample `/budgets`, `/goals`, `/settings` hanya di dev; produksi mengalihkannya ke `/workspaces`.
 
 <a id="setup"></a>
 

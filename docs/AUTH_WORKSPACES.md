@@ -48,6 +48,40 @@ return a generic sign-in error. Never configure privileged credentials in public
 environment variables. App config requires project URL, publishable key and
 canonical `SITE_URL` in ignored `.env.local`/deployment secrets.
 
+## Password recovery — 2026-12-13
+
+Audit P0 follow-up (owner approved "perbaiki P0 lokal"). `/forgot-password` takes an
+email and calls `resetPasswordForEmail` with `redirectTo` = exact `SITE_URL/auth/callback`
+(already allow-listed; no query string, so no wildcard entry is needed). The reply is
+identical for unknown emails; Supabase sends nothing for them. Set the **Reset password**
+email template link to:
+
+```html
+<a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=recovery">Reset password</a>
+```
+
+The callback verifies `type=recovery` with `verifyOtp({ type: 'recovery' })` and redirects
+only to the fixed `/auth/reset`; other links keep `email` verification and `/auth/ready`.
+`/auth/reset` requires a verified session, takes a new password (8–1024 characters) and
+calls `updateUser({ password })`, then best-effort `signOut({ scope: 'others' })` and
+redirects to `/auth/ready?status=password-updated`. `/auth/ready` also links to
+`/auth/reset`. Any signed-in person can change their password there without the current
+one (Supabase default). Enable Dashboard **Secure password change** if recent sign-in
+should be required; the form then explains `reauthentication_needed`. Default template
+(`{{ .ConfirmationURL }}`) still signs the person in via PKCE code but lands on
+`/auth/ready`, from which they choose **Set a new password**.
+
+Evidence (local): unit 41/41 (email validation), HTTP smoke checks forgot page has
+email but no password field, signed-out `/auth/reset` redirects, direct `updatePassword`
+POST without session redirects to sign-in. Not verified: hosted email delivery, real
+recovery link, updateUser against hosted Auth. No email was sent during testing.
+
+## Sample routes closed in production — 2026-12-13
+
+`/budgets`, `/goals`, `/settings` (prototype data) now redirect to `/workspaces` when
+`NODE_ENV=production`; they remain a design reference under `npm run dev`. Sign-in and
+`/auth/ready` no longer link to them. HTTP smoke and both E2E scripts assert this.
+
 Google remains available with the existing provider credentials and exact Google
 redirect/Supabase callback configuration described in [DATABASE.md](DATABASE.md).
 No allowed-user inserts are needed after 004. Users obtain their own UUID from
@@ -97,4 +131,5 @@ unsandboxed rerun completed successfully. No source workaround was needed.
 Hosted email delivery/confirmation, Google consent, refresh/expiry, two authenticated
 browser sessions and hosted direct API checks remain unverified until migrations and
 Dashboard setup. Existing audit found missing hosted RPCs. Local tests cannot prove
-hosted configuration. Recovery, MFA and real-data release remain separate gates.
+hosted configuration. Password recovery is implemented locally (section above); MFA,
+rate limits and real-data release remain separate gates.

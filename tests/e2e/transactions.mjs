@@ -339,14 +339,13 @@ try {
   assert.equal(await page.getByText('Record an expense to see where your money goes.', { exact: true }).isVisible(), false);
   const sample = await contexts[1].newPage(); sample.on('pageerror', e => errors.push(e.message));
   await sample.setViewportSize({ width: 375, height: 812 });
-  for (const [route, heading] of [['/budgets', 'A plan for the month.'], ['/goals', 'Make room for what matters.'], ['/settings', 'Your space, thoughtfully set.']]) {
+  for (const route of ['/budgets', '/goals', '/settings']) {
     await sample.goto(`${origin}${route}`); await sample.bringToFront();
-    await sample.getByRole('heading', { name: heading, exact: true }).waitFor();
-    assert.equal(await sample.locator('.mock-note').isVisible(), true, 'Existing prototype routes remain explicitly separate sample data');
-    assert.equal(await sample.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await sample.waitForURL(`${origin}/workspaces`);
+    assert.equal(await sample.locator('.mock-note').count(), 0, 'Production build never shows prototype sample balances');
   }
   assert.deepEqual(errors, []);
-  console.log('PASS local browser: id-ID Rp/dot input identical to display and caret editing, empty income category recovery/selection with retained draft, account/category creation, expense default, validation/draft, committed-lost retry across blur/access failure, concealed portals, conflict, income, transfer, edit/date/void, month empty state, 320px reflow, identity-change draft clearing, two isolated identities, private denial and shared single counting. Real SQL/RLS; fixture Auth adapter only.');
+  console.log('PASS local browser: id-ID Rp/dot input identical to display and caret editing, empty income category recovery/selection with retained draft, account/category creation, expense default, validation/draft, committed-lost retry across blur/access failure, concealed portals, conflict, income, transfer, edit/date/void, month empty state, 320px reflow, identity-change draft clearing, two isolated identities, private denial, shared single counting and sample routes closed in production. Real SQL/RLS; fixture Auth adapter only.');
 } catch (error) {
   console.error(appOutput);
   for (const context of browser?.contexts() ?? []) for (const p of context.pages()) {

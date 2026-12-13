@@ -5,3 +5,10 @@ out/
 .env*
 !.env.example
 test-results/
+
+# Private project instructions and local agent settings
+/.claude/
+/AGENT.md
+/AGENTS.md
+/agent.md
+/INTEGRATION_AUDIT.md

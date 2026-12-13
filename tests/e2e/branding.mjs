@@ -20,7 +20,8 @@ try {
   await page.goto(`${origin}/sign-in`);
   assert.equal(await page.title(), 'Finance Planner — A little clarity');
   assert.match(await page.locator('meta[name="description"]').getAttribute('content'), /personal and shared workspaces/);
-  assert.equal(await page.getByRole('link', { name: 'Preview with sample data' }).getAttribute('href'), '/budgets', 'Sample link leads somewhere instead of looping to sign-in');
+  assert.equal(await page.getByRole('link', { name: 'Preview with sample data' }).count(), 0, 'Production sign-in offers no invented balances');
+  assert.equal(await page.getByRole('link', { name: 'Forgot your password?' }).getAttribute('href'), '/forgot-password');
   const icons = await page.locator('link[rel="icon"], link[rel="apple-touch-icon"]').evaluateAll(links => links.map(link => link.href));
   assert.ok(icons.some(url => url.includes('favicon.ico'))); assert.ok(icons.some(url => url.includes('apple-icon.png')));
   for (const url of icons) assert.equal((await fetch(url)).status, 200);
@@ -37,24 +38,15 @@ try {
     assert.equal(await page.getByRole('link', { name: 'Finance Planner', exact: true }).isVisible(), true);
     assert.equal(await page.getByRole('heading', { name: 'Create your account', exact: true }).isVisible(), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    await page.goto(`${origin}/goals`);
-    await page.locator('#preview-state').selectOption('empty');
-    await page.getByRole('heading', { name: 'No sample savings goals' }).waitFor();
-    await page.locator('.empty-illustration').evaluate(image => image.decode());
-    assert.equal(await page.locator('.empty-illustration').getAttribute('alt'), '');
+    await page.goto(`${origin}/forgot-password`);
+    assert.equal(await page.getByRole('heading', { name: 'Reset your password', exact: true }).isVisible(), true);
+    assert.equal(await page.getByLabel('Password').count(), 0, 'Reset request asks for email only');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    await page.screenshot({ path: `test-results/branding/goals-empty-${width}.png`, fullPage: true });
-    await page.getByRole('button', { name: 'View sample goals' }).click();
-    assert.equal(await page.getByRole('heading', { name: 'No sample savings goals' }).count(), 0);
-    await page.locator('#preview-state').selectOption('loading');
-    await page.getByRole('button', { name: 'Finish preview' }).click();
-    await page.locator('#preview-state').selectOption('error');
-    await page.getByRole('button', { name: 'Retry', exact: true }).click();
-    assert.equal(await page.locator('#preview-state').inputValue(), 'ready');
-    await page.goto(`${origin}/budgets`);
-    await page.locator('#preview-state').selectOption('empty');
-    await page.getByRole('button', { name: 'View sample month' }).click();
-    assert.equal(await page.getByRole('heading', { name: 'No sample activity for this month' }).count(), 0);
+    await page.screenshot({ path: `test-results/branding/forgot-password-${width}.png`, fullPage: true });
+    for (const route of ['/goals', '/budgets', '/settings']) {
+      await page.goto(`${origin}${route}`); await page.waitForURL(/\/sign-in$/);
+      assert.equal(await page.locator('.mock-note').count(), 0, `${route} shows no sample data in production`);
+    }
   }
   const assets = JSON.parse(await readFile('public/illustrations/inventory.json', 'utf8'));
   await page.setViewportSize({ width: 1200, height: 900 });
