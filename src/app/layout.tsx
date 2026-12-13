@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Fraunces, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
@@ -10,7 +10,10 @@ export const metadata: Metadata = {
   title: "Finance Planner — A little clarity",
   applicationName: "Finance Planner",
   description: "Track accounts and everyday spending in separate personal and shared workspaces, one month at a time.",
+  // iPhone home-screen launch (Android reads app/manifest.ts).
+  appleWebApp: { capable: true, title: "Finance Planner", statusBarStyle: "default" },
 };
+export const viewport: Viewport = { themeColor: "#e0f2fe" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return <html lang="en" className={`${jakarta.variable} ${fraunces.variable}`}><body>{children}</body></html>;

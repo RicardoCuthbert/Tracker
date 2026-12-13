@@ -146,7 +146,7 @@ Sequence: M01 -> M02 -> M03 -> M04 -> M05 -> M06 -> M07 -> M08 -> M09 -> M10. Sh
 
 ## Future milestones — separately authorized
 
-F01: approved private-funded household/reimbursement and controlled-sharing model; prove disclosure and non-duplication first. F02: imports/recurring entries and export; preview, mapping and retry/deduplication acceptance. F03: credit/investment models; prove principal/earnings/consumption separation. F04: read-only AI over authorized deterministic reports; prove isolation, consent and injection boundaries. F05: installable PWA shell, then separate offline privacy/write-conflict design. None is part of current MVP implementation authorization.
+F01: approved private-funded household/reimbursement and controlled-sharing model; prove disclosure and non-duplication first. F02: imports/recurring entries and export; preview, mapping and retry/deduplication acceptance. F03: credit/investment models; prove principal/earnings/consumption separation. F04: read-only AI over authorized deterministic reports; prove isolation, consent and injection boundaries. F05: installable PWA shell (install-only part delivered 2026-12-13: manifest, icons, no service worker), then separate offline privacy/write-conflict design. None is part of current MVP implementation authorization.
 
 Stop after planning. Review these documents before choosing an implementation milestone.
 

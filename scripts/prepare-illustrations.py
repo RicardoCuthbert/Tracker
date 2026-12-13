@@ -59,6 +59,7 @@ face.thumbnail((480,440), Image.Resampling.LANCZOS)
 canvas.alpha_composite(face, ((512-face.width)//2, (512-face.height)//2))
 canvas.resize((192,192), Image.Resampling.LANCZOS).save('src/app/icon.png', optimize=True)
 canvas.resize((180,180), Image.Resampling.LANCZOS).save('src/app/apple-icon.png', optimize=True)
+canvas.save('public/icon-512.png', optimize=True)  # PWA install icon
 canvas.save('src/app/favicon.ico', sizes=[(16,16),(32,32),(48,48)])
 (target / 'inventory.json').write_text(json.dumps(inventory, indent=2)+'\n', encoding='utf-8')
 print(f'{len(inventory)} illustrations: {sum(a["originalBytes"] for a in inventory):,} -> {sum(a["optimizedBytes"] for a in inventory):,} bytes')

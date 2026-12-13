@@ -142,3 +142,16 @@ financial behavior, database/RLS, hosted configuration or deployment changes.
 See [asset decisions and acceptance evidence](VISUAL_IDENTITY.md). Current goal
 completion and broader illustration uses remain reserved; no next-milestone
 implementation authorization follows from an asset mapping.
+
+## 2026-12-13 — Install-only PWA
+
+Owner asked for a home-screen icon so the web app feels like an app. Delivered:
+`src/app/manifest.ts` (standalone, start `/workspaces`, 192/512 icons from the existing
+flower-cat canvas), iOS `appleWebApp` metadata and theme color. **No service worker**,
+so nothing private is cached offline and O07's cache threat model is not yet needed.
+Known platform behavior to verify on devices: on iPhone the home-screen app keeps its
+own cookies, so people sign in again inside it, and email confirmation/reset links open
+in Safari; Google sign-in inside the standalone window needs a real-device check.
+Native store apps (Capacitor/React Native) remain out of scope. Evidence: unit test
+(manifest icons match file pixel sizes, no service worker), HTTP smoke (manifest served,
+`<link rel="manifest">`, theme-color, web-app-capable meta).

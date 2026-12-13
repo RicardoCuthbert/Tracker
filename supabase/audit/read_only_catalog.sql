@@ -9,7 +9,7 @@ from unnest(array[
   'public.monthly_report(uuid,date)', 'public.save_financial_record(uuid,uuid,text,jsonb,integer)',
   'public.save_transaction(uuid,uuid,jsonb,integer)', 'public.void_transaction(uuid,uuid,uuid,integer,text)',
   'public.allocate_goal(uuid,uuid,uuid,uuid,text,text)', 'public.archive_goal(uuid,uuid,uuid,integer,boolean)',
-  'public.read_audit(uuid,bigint)'
+  'public.read_audit(uuid,bigint)', 'public.list_workspace_invitations()'
 ]) expected(signature);
 
 select p.proname,p.proargnames,pg_get_function_identity_arguments(p.oid) as argument_types,
@@ -20,7 +20,12 @@ from pg_proc p join pg_namespace n on n.oid=p.pronamespace
 where n.nspname='public' and p.proname in (
   'ensure_personal_workspace','create_shared_workspace','invite_member','accept_invite','list_workspaces',
   'read_workspace','read_workspace_overview','read_transactions','monthly_report','save_financial_record','save_transaction',
-  'void_transaction','allocate_goal','archive_goal','read_audit') order by p.proname;
+  'void_transaction','allocate_goal','archive_goal','read_audit','list_workspace_invitations') order by p.proname;
+
+-- Migration 004 markers: all three true means 004 is applied.
+select to_regprocedure('public.list_workspace_invitations()') is not null as has_invitation_inbox,
+  exists(select 1 from information_schema.columns where table_schema='ledger' and table_name='workspaces' and column_name='member_limit') as has_member_limit,
+  exists(select 1 from pg_trigger where tgrelid='auth.users'::regclass and tgname='provision_verified_user') as has_signup_provisioning;
 
 select tablename,rowsecurity from pg_tables where schemaname='ledger' order by tablename;
 select tablename,policyname,roles,cmd,qual,with_check from pg_policies where schemaname='ledger' order by tablename,policyname;

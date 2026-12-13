@@ -48,6 +48,7 @@ Screenshot berikut memakai identitas dan transaksi sintetis dari pengujian lokal
 
 | Bagian | Implementasi saat ini | Batas |
 | --- | --- | --- |
+| PWA | Ikon home screen (Android/iPhone), jendela standalone, tanpa cache offline | Uji di perangkat fisik |
 | Autentikasi | Email/password, konfirmasi email, lupa password via email, Google OAuth bila dikonfigurasi | Delivery email dan consent Google hosted belum diverifikasi |
 | Workspace pribadi | Provisioning untuk identitas terverifikasi; akses data terisolasi | Berpindah workspace tidak mengubah identitas |
 | Workspace bersama | Pembuatan workspace, undangan berbasis UUID, penerimaan eksplisit | Undangan hanya di aplikasi; tidak mengirim email |
