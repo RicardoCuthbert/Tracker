@@ -6,7 +6,9 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'Finance Planner',
     short_name: 'Finance',
     description: 'Track accounts and everyday spending in separate personal and shared workspaces.',
-    start_url: '/workspaces',
+    // The id keeps installs made when the app started at /workspaces; without it they would count as another app.
+    id: '/workspaces',
+    start_url: '/',
     scope: '/',
     display: 'standalone',
     background_color: '#e0f2fe',

@@ -1,10 +1,9 @@
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, Check, Wallet } from 'lucide-react';
 import { EmptyState } from '@/components/brand/empty-state';
-import { formatIDR, monthLabel, percentOf, shortDate } from '@/lib/prototype';
+import { formatIDR, shortDate } from '@/lib/prototype';
 import { FinancialDialog } from '@/features/transactions/forms';
 import { LedgerList } from '@/features/transactions/ledger-list';
 import { CategoryBreakdown } from '@/features/transactions/category-breakdown';
-import { AccountList } from '@/features/workspaces/account-list';
 import { budgetSummary } from '@/features/budgets/trend-data';
 import { LiveShell } from '@/features/workspaces/live-shell';
 import { MonthNav } from '@/features/workspaces/month-nav';
@@ -28,8 +27,6 @@ export default async function WorkspacePage(request: WorkspaceParams) {
   const local = session.user.email?.split('@')[0].split(/[._+-]/)[0] ?? '';
   const name = (fullName.trim().split(/\s+/)[0] || local || 'there').replace(/^./, c => c.toUpperCase());
   const hasSpendingActivity = BigInt(report.grossExpenses) !== 0n || BigInt(report.refunds) !== 0n;
-  const top = breakdown[0];
-  const topShare = top ? percentOf(top.amount, report.netSpending) : null;
   // D1: the snapshot is the month's newest-first first page, so its first five are the latest.
   // shortcut: day totals see that page only (50 entries), use a server day total if one day can pass 45 entries.
   const all = `/w/${w}/transactions?month=${range.month}`;
@@ -39,7 +36,7 @@ export default async function WorkspacePage(request: WorkspaceParams) {
   const step = (done: boolean, ready: boolean, n: number) => done ? 'Done' : ready ? 'Next' : `After step ${n - 1}`;
   return <LiveShell workspace={workspace} email={session.user.email} current="overview" month={range.month}>
     <div className="page-heading enter">
-      <div><p className="eyebrow">{greeting(name)}</p><h1>{monthLabel(range.month)}</h1></div>
+      <h1>{greeting(name)}</h1>
       <div className="heading-actions"><MonthNav month={range.month} current={today.slice(0, 7)} path={`/w/${w}`} />
         <FinancialDialog key={key('transaction')} {...formProps} operation="transaction" className="add-transaction" disabled={!accounts.some(a => !a.archived)} /></div>
     </div>
@@ -69,7 +66,6 @@ export default async function WorkspacePage(request: WorkspaceParams) {
       <div><p className="summary-label"><ArrowUpRight size={16} aria-hidden="true" />Net spending</p><p className="stat-amount">{formatIDR(report.netSpending)}</p>
         <p className="small muted">{BigInt(report.refunds) === 0n ? 'Expenses this month' : `${formatIDR(report.grossExpenses)} spent, ${formatIDR(report.refunds)} refunded`}</p></div>
     </section>
-    {top && topShare !== null && <p className="insight-line">Biggest spend: <strong>{top.name}</strong>, {topShare}% of net spending</p>}
     {plans.count > 0 && <section className="panel budget-glance enter-late" aria-labelledby="budget-glance-heading">
       <div className="panel-heading"><div><h2 id="budget-glance-heading">Budgets</h2>
         <p className="small muted">{plans.count} planned {plans.count === 1 ? 'category' : 'categories'} · plan minus net spending, not guaranteed cash</p></div>
@@ -78,23 +74,17 @@ export default async function WorkspacePage(request: WorkspaceParams) {
         <span className="small muted"> · {formatIDR(plans.spent)} of {formatIDR(plans.planned)} spent</span></p>
     </section>}
     <div className="overview-grid">
-      <section className="panel area-recent" aria-labelledby="recent-heading">
+      <section className="panel" aria-labelledby="recent-heading">
         <div className="panel-heading"><div><h2 id="recent-heading">Latest transactions</h2><p className="small muted">Newest first</p></div>
           {transactions.length > 0 && <a className="text-link" href={all}>See all<ArrowRight size={16} aria-hidden="true" /></a>}</div>
         {transactions.length === 0 ? <EmptyState illustration="transactions" title="Nothing recorded this month" description="Add a transaction, or choose another month." />
           : <LedgerList transactions={transactions} show={5} accounts={accounts} categories={categories} colors={colors} formProps={formProps} dialogKey={key} />}
       </section>
-      <section className="panel area-categories" aria-labelledby="categories-heading">
+      <section className="panel" aria-labelledby="categories-heading">
         <div className="panel-heading"><div><h2 id="categories-heading">Where your money went</h2><p className="small muted">Net spending by category</p></div></div>
         {breakdown.length === 0 ? <EmptyState illustration="pencil" title={hasSpendingActivity ? 'Spending and refunds balance out' : 'No spending to show'}
           description={hasSpendingActivity ? 'Refunds covered every expense this month.' : 'Record an expense to see where your money goes.'} />
           : <CategoryBreakdown data={breakdown} total={report.netSpending} />}
-      </section>
-      <section className="panel area-accounts" aria-labelledby="accounts-heading">
-        <div className="panel-heading"><div><h2 id="accounts-heading">Accounts</h2><p className="small muted">Recorded balances</p></div>
-          <FinancialDialog key={key('account')} {...formProps} operation="account" /></div>
-        {accounts.length === 0 ? <EmptyState illustration="wallet" title="Add your first account" description="Start with what it holds today. Opening funds aren’t counted as income." />
-          : <AccountList accounts={accounts} formProps={formProps} dialogKey={key} month={range.month} />}
       </section>
     </div>
   </LiveShell>;

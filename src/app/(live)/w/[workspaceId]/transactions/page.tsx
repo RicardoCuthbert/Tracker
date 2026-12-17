@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { Download, Search } from 'lucide-react';
+import { ChevronDown, Download, Search } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { EmptyState } from '@/components/brand/empty-state';
@@ -19,19 +19,20 @@ export default async function TransactionsPage(request: WorkspaceParams) {
   const { session, w, range, today, workspace, accounts, categories, transactions, colors, formProps, key, paged, filters } = result.data;
   const last = transactions.at(-1);
   const path = `/w/${w}/transactions`;
+  const shown = [accounts.find(a => a.id === filters.account_id)?.name, categories.find(c => c.id === filters.category_id)?.name,
+    filters.kind && filters.kind.charAt(0).toUpperCase() + filters.kind.slice(1)].filter(Boolean);
   return <LiveShell workspace={workspace} email={session.user.email} current="transactions" month={range.month}>
     <div className="page-heading enter">
-      <div><h1>Transactions</h1><p>{monthLabel(range.month)} · {showingLabel(transactions.length)}, newest first</p></div>
+      <div><h1>Transactions</h1><p>{[showingLabel(transactions.length), ...shown].join(' · ')}</p></div>
       <div className="heading-actions"><MonthNav month={range.month} current={today.slice(0, 7)} path={path} />
-        {/* D9: every month and every removed entry, oldest first; the file name holds only today's date. */}
-        <a href={`${path}/export`} download className={buttonVariants({ variant: 'outline' })}><Download size={16} aria-hidden="true" />Export CSV</a>
         <FinancialDialog key={key('transaction')} {...formProps} operation="transaction" className="add-transaction" disabled={!accounts.some(a => !a.archived)} /></div>
     </div>
     {/* D4: posts to ./search, which keeps the typed text in a user-bound httpOnly cookie and redirects to a URL with only month and ID/type filters. */}
     <form method="post" action={`${path}/search`} className="search-row enter-late" role="search" aria-label="Filter transactions">
       <input type="hidden" name="month" value={range.month} />
       <div className="search-field"><Search size={18} aria-hidden="true" /><label htmlFor="transaction-search" className="sr-only">Search notes</label>
-        <Input id="transaction-search" type="search" name="q" defaultValue={filters.q ?? ''} maxLength={100} placeholder="Search notes" autoComplete="off" /></div>
+        <Input id="transaction-search" type="search" name="q" defaultValue={filters.q ?? ''} maxLength={100} placeholder="Search notes" autoComplete="off" enterKeyHint="search" /></div>
+      <details className="more"><summary>Filter<ChevronDown size={16} aria-hidden="true" /></summary><div className="filter-fields">
       <label className="sr-only" htmlFor="transaction-account">Account</label>
       <select id="transaction-account" name="account" defaultValue={filters.account_id ?? ''}><option value="">All accounts</option>
         {accounts.map(a => <option key={a.id} value={a.id}>{a.name}{a.archived ? ' (archived)' : ''}</option>)}</select>
@@ -41,7 +42,10 @@ export default async function TransactionsPage(request: WorkspaceParams) {
       <label className="sr-only" htmlFor="transaction-kind">Type</label>
       <select id="transaction-kind" name="kind" defaultValue={filters.kind ?? ''}><option value="">All types</option>
         {['expense', 'income', 'transfer', 'refund', 'correction'].map(k => <option key={k} value={k}>{k.charAt(0).toUpperCase() + k.slice(1)}</option>)}</select>
-      <Button type="submit" variant="outline">Filter</Button>
+      <Button type="submit">Apply</Button>
+      {/* D9: every month and every removed entry, oldest first; the file name holds only today's date. */}
+      <a href={`${path}/export`} download className={buttonVariants({ variant: 'outline' })}><Download size={16} aria-hidden="true" />Export CSV</a>
+      </div></details>
       {filters.q && <Button type="submit" variant="outline" name="clear" value="search">Clear search</Button>}
       {(filters.account_id || filters.category_id || filters.kind) && <a className="text-link" href={listHref(path, range.month, {})}>Clear filters</a>}
     </form>

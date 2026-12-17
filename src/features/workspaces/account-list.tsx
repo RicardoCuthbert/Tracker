@@ -8,14 +8,14 @@ import { listHref } from '@/features/transactions/ledger-days';
 
 type FormProps = Omit<ComponentProps<typeof FinancialDialog>, 'operation'>;
 
-/** Personal accounts; each row opens its edit dialog: name, type, partner visibility (SV1, SV7) and archive (C9), plus its history (D7). */
-export function AccountList({ accounts, formProps, dialogKey, month }: { accounts: Account[]; formProps: FormProps; dialogKey: (name: string) => string; month?: string }) {
+/** Personal accounts; each row opens its transactions (D7); Edit holds name, type, partner visibility (SV1, SV7) and archive (C9). */
+export function AccountList({ accounts, formProps, dialogKey }: { accounts: Account[]; formProps: FormProps; dialogKey: (name: string) => string }) {
   return <ul className="account-list live-account-list">{accounts.map(a => {
     const Icon = accountIcon(a.name);
     const Visibility = a.visible ? Eye : LockKeyhole;
     const negative = BigInt(a.balance) < 0n;
-    return <li key={a.id}><FinancialDialog key={dialogKey(`${a.id}:edit`)} {...formProps} operation="account" account={a} className="ledger-row account-row"
-      label={`${a.name}, ${formatIDR(a.balance)}, ${a.visible ? 'shown to your partner' : 'private'}${a.archived ? ', archived' : ''}. Edit account`}>
+    return <li key={a.id}><a className="ledger-row account-row" href={listHref(`/w/${formProps.workspace}/transactions`, formProps.today.slice(0, 7), { account_id: a.id })}
+      aria-label={`${a.name}, ${formatIDR(a.balance)}, ${a.visible ? 'shown to your partner' : 'private'}${a.archived ? ', archived' : ''}. See transactions`}>
       <span className="entry-icon"><Icon size={18} aria-hidden="true" /></span>
       <span className="entry-main"><span className="entry-title">{a.name}</span>
         <span className="entry-meta flex flex-wrap gap-1">
@@ -26,8 +26,7 @@ export function AccountList({ accounts, formProps, dialogKey, month }: { account
           {BigInt(a.reserved) > 0n && <span>Reserved {formatIDR(a.reserved)}</span>}
         </span></span>
       <span className="account-balance">{formatIDR(a.balance)}</span>
-    </FinancialDialog>
-      <a className="text-link account-history" href={listHref(`/w/${formProps.workspace}/transactions`, month ?? formProps.today.slice(0, 7), { account_id: a.id })}>
-        History<span className="sr-only"> of {a.name}</span></a></li>;
+    </a>
+      <FinancialDialog key={dialogKey(`${a.id}:edit`)} {...formProps} operation="account" account={a} className="text-link account-edit" label={`Edit ${a.name}`}>Edit</FinancialDialog></li>;
   })}</ul>;
 }

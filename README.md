@@ -61,7 +61,7 @@ Screenshot berikut memakai identitas dan transaksi sintetis dari pengujian lokal
 
 **Alur utama:** masuk → pilih workspace → tambah akun dan saldo awal → catat transaksi → periksa bulan dan kategori.
 
-Route live: `/workspaces` dan `/w/[workspaceId]`. `/`, `/accounts`, serta `/transactions` mengarah ke discovery workspace. Lupa password: `/forgot-password` → link email → `/auth/reset`. Preview sample `/budgets`, `/goals`, `/settings` hanya di dev; produksi mengalihkannya ke `/workspaces`.
+Route live: `/workspaces` dan `/w/[workspaceId]`. `/` membuka workspace personal (atau `/workspaces` bila belum login atau ada undangan); `/accounts` serta `/transactions` mengarah ke discovery workspace. Lupa password: `/forgot-password` → link email → `/auth/reset`. Preview sample `/budgets`, `/goals`, `/settings` hanya di dev; produksi mengalihkannya ke `/workspaces`.
 
 <a id="setup"></a>
 

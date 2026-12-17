@@ -30,18 +30,17 @@ export default async function BudgetsPage(request: WorkspaceParams) {
     .filter(({ line, category }) => category && (!category.archived || line.budget !== null || line.spent !== '0'));
   return <LiveShell workspace={workspace} email={session.user.email} current="budgets" month={range.month}>
     <div className="page-heading enter">
-      <div><h1>Budgets</h1><p>{monthLabel(range.month)} · A plan per spending category</p></div>
+      <div><h1>Budgets</h1><p>A plan per spending category</p></div>
       <div className="heading-actions"><MonthNav month={range.month} current={today.slice(0, 7)} path={`/w/${w}/budgets`} /></div>
     </div>
     <section className="summary enter-late" aria-label="Plan totals">
       <div className="summary-hero"><p className="summary-label">{BigInt(summary.remaining) < 0n ? 'Over plan by' : 'Left in plan'}</p>
         <div><p className="hero-amount">{summary.count ? formatIDR(summary.remaining.replace(/^-/, '')) : 'No plans yet'}</p>
-          <p className="small">{summary.count ? `Plan minus net spending in ${summary.count} planned ${summary.count === 1 ? 'category' : 'categories'}. Not guaranteed cash.` : 'Set a plan for a category below.'}</p></div></div>
-      <div><p className="summary-label">Planned</p><p className="stat-amount">{formatIDR(summary.planned)}</p><p className="small muted">Spent in planned categories: {formatIDR(summary.spent)}</p></div>
-      <div><p className="summary-label">Unbudgeted spending</p><p className="stat-amount">{formatIDR(summary.unbudgeted)}</p><p className="small muted">Net spending in categories without a plan</p></div>
+          <p className="small">{summary.count ? `${formatIDR(summary.spent)} of ${formatIDR(summary.planned)} spent. Not guaranteed cash.` : 'Set a plan for a category below.'}</p>
+          {summary.unbudgeted !== '0' && <p className="small">{formatIDR(summary.unbudgeted)} spent in categories without a plan.</p>}</div></div>
     </section>
     <section className="panel enter-late" aria-labelledby="plans-heading">
-      <div className="panel-heading"><div><h2 id="plans-heading">Category plans</h2><p className="small muted">Spent is net of refunds. Unset means no plan, which is not Rp0.</p></div></div>
+      <div className="panel-heading"><div><h2 id="plans-heading">Category plans</h2><p className="small muted">Spent is after refunds.</p></div></div>
       <ul className="budget-list">{lines.map(({ line, category }) => {
         const c = category!;
         const Icon = categoryIcon(c.name, 'expense');
@@ -50,12 +49,12 @@ export default async function BudgetsPage(request: WorkspaceParams) {
         const plan = { category: c, month: range.start, budget: budgets.find(b => b.categoryId === c.id && b.month === range.start) };
         return <li key={c.id} className="budget-row">
           <div className="budget-row-top"><span className="category-name"><Icon size={16} aria-hidden="true" />{c.name}{c.archived && <span className="badge">Archived</span>}</span>
-            <span className="money">{formatIDR(line.spent)} <span className="muted">{line.budget === null ? 'spent · Unset' : `of ${formatIDR(line.budget)}`}</span></span></div>
+            <span className="money">{formatIDR(line.spent)} <span className="muted">{line.budget === null ? 'spent' : `of ${formatIDR(line.budget)}`}</span></span></div>
           {line.budget !== null && <div className="budget-track" aria-hidden="true"><span className={remaining! < 0n ? 'over' : undefined} style={{ width: `${Math.min(share ?? (BigInt(line.spent) > 0n ? 100 : 0), 100)}%` }} /></div>}
           <div className="budget-row-foot"><span className={remaining !== null && remaining < 0n ? 'over-text' : undefined}>
             {remaining === null ? 'No plan' : remaining < 0n ? `Over plan by ${formatIDR((-remaining).toString())}` : `${formatIDR(line.remaining!)} left in plan`}</span>
-            {c.archived ? <span>Read-only</span> : <FinancialDialog key={key(`${c.id}:plan`)} {...formProps} operation="budget" plan={plan} className="budget-action"
-              label={`${plan.budget ? 'Edit' : 'Set'} plan for ${c.name}`} />}</div>
+            {c.archived ? <span>Read-only</span> : <FinancialDialog key={key(`${c.id}:plan`)} {...formProps} operation="budget" plan={plan} className="chip"
+              label={`${plan.budget ? 'Edit' : 'Set'} plan for ${c.name}`}>{plan.budget ? 'Edit' : 'Set plan'}</FinancialDialog>}</div>
         </li>;
       })}</ul>
       {lines.length === 0 && <p className="small muted">Add an expense category on the Accounts page to plan for it.</p>}

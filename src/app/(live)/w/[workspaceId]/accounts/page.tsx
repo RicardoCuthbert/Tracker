@@ -19,14 +19,14 @@ export default async function AccountsPage(request: WorkspaceParams) {
       <div className="heading-actions"><FinancialDialog key={key('account')} {...formProps} operation="account" /></div>
     </div>
     <div className="overview-grid enter-late">
-      <section className="panel area-recent" aria-labelledby="balances-heading">
+      <section className="panel" aria-labelledby="balances-heading">
         <div className="panel-heading"><div><h2 id="balances-heading">Balances</h2>
           <p className="small muted">{report.asOf ? `As of ${shortDate(report.asOf)}, ${report.asOf.slice(0, 4)}` : 'Recorded balances'}</p></div>
           {report.closingCash !== null && <div className="text-right"><p className="small muted">All accounts</p><p className="account-total">{formatIDR(report.closingCash)}</p></div>}</div>
         {accounts.length === 0 ? <EmptyState illustration="wallet" title="Add your first account" description="Start with what it holds today. Opening funds aren’t counted as income." />
           : <AccountList accounts={accounts} formProps={formProps} dialogKey={key} />}
       </section>
-      <section className="panel area-accounts" aria-labelledby="categories-heading">
+      <section className="panel" aria-labelledby="categories-heading">
         <div className="panel-heading"><div><h2 id="categories-heading">Categories</h2><p className="small muted">Used when you record income and spending</p></div>
           <FinancialDialog key={key('category')} {...formProps} operation="category" /></div>
         {(['expense', 'income'] as const).map(kind => <div key={kind} className="mb-4 last:mb-0">

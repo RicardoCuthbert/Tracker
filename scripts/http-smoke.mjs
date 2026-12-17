@@ -32,7 +32,7 @@ assert.match(body,/<meta name="(apple-)?mobile-web-app-capable" content="yes"/);
 const manifestResponse = await request('/manifest.webmanifest');
 assert.equal(manifestResponse.status,200); secured(manifestResponse,'/manifest.webmanifest');
 const webManifest = await manifestResponse.json();
-assert.equal(webManifest.display,'standalone'); assert.equal(webManifest.start_url,'/workspaces');
+assert.equal(webManifest.display,'standalone'); assert.equal(webManifest.start_url,'/'); assert.equal(webManifest.id,'/workspaces','Existing installs keep their identity');
 for (const icon of webManifest.icons) assert.equal((await request(icon.src)).status,200,`${icon.src} must be served`);
 const forgot = await request('/forgot-password');
 assert.equal(forgot.status,200); assert.match(forgot.headers.get('cache-control'),/no-store/);

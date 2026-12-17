@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { Archive, CalendarDays, History, Plus, Scale, Split, Trash2, Undo2, X, type LucideIcon } from 'lucide-react';
+import { Archive, CalendarDays, ChevronDown, History, Plus, Scale, Split, Trash2, Undo2, X, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -156,6 +156,7 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
     return result;
   }, { status: 'idle', message: '' });
   const disabled = pending || state.status === 'uncertain';
+  const locked = disabled || state.status === 'conflict';
   useEffect(() => {
     if (!disabled) return;
     const leaving = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
@@ -280,7 +281,7 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
     <input type="hidden" name="id" value={keys.id} /><input type="hidden" name="version" value={t?.version ?? record?.version ?? plan?.budget?.version ?? goal?.version ?? 0} />
     {(operation === 'account' || operation === 'category' || operation === 'goal') && !record && !goal && <input type="hidden" name="archived" value="false" />}
     {t?.paidBy && <input type="hidden" name="paid_by" value={t.paidBy} />}
-    <fieldset disabled={disabled || state.status === 'conflict'} className="grid min-w-0 gap-5">
+    <fieldset disabled={locked} className="grid min-w-0 gap-5">
       {operation === 'account' && <>{field('name', 'Account name')}
         {chips('kind', 'Type', ['cash', 'bank', 'e-wallet', 'savings'].map(id => ({ id, name: id === 'e-wallet' ? 'E-wallet' : capital(id), icon: accountKindIcons[id] })))}
         {account ? <>{(['opening_date', 'opening_balance'] as const).map(key => <input key={key} type="hidden" name={key} value={draft[key]} />)}
@@ -290,8 +291,7 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
           <p className="form-hint">The opening date and balance can’t be changed once the account is used.</p></>}
         {/* Omitted keeps the stored flag (and works before migration 005); send it only when on or changed. */}
         {(draft.visible === 'true' || draft.visible !== String(account?.visible ?? false)) && <input type="hidden" name="visible_to_partner" value={draft.visible} />}
-        {visibility()}
-        {account && archive(archiveRefusal(account.id, [account]))}</>}
+        {visibility()}</>}
       {operation === 'category' && <>{field('name', 'Category name')}
         {category ? <input type="hidden" name="kind" value={draft.kind} /> : chips('kind', 'Type', [{ id: 'expense', name: 'Expense' }, { id: 'income', name: 'Income' }])}
         {category && archive(null)}</>}
@@ -307,7 +307,7 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
           !categories.some(c => c.kind === draft.kind && !c.archived) ? <p role="status" className="form-hint">No {draft.kind} categories yet. Add one to continue.</p>
             : draft.kind === 'expense' ? <p className="form-hint">Skip it and the expense goes to Uncategorized.</p> : null,
           <FinancialDialog workspace={workspace} workspaceName={workspaceName} actor={actor} today={today} accounts={accounts} categories={categories} operation="category" categoryKind={draft.kind === 'income' ? 'income' : 'expense'}
-            className="chip-add" disabled={disabled || state.status === 'conflict'} onCategoryCreated={id => update('category_id', id)} />)}
+            className="chip-add" disabled={locked} onCategoryCreated={id => update('category_id', id)} />)}
             {splitting ? <fieldset className="chip-field" aria-describedby={described('split')}><legend>Split across accounts</legend>
               {rows.map(splitPart)}
               <p role="status" className="form-hint split-remainder">{remainder === null ? 'Enter the total and every part.' : remainder === 0n ? 'The parts match the total.'
@@ -367,14 +367,18 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
         <div className="chip-field" role="group" aria-label="Common reasons"><div className="chips">{reasons.map(reason => <button key={reason} type="button" className="chip" aria-pressed={draft.reason === reason} onClick={() => update('reason', reason)}>{reason}</button>)}</div></div>
         {field('reason', 'Reason')}</>}
     </fieldset>
-    {(onRemove || onAlternate) && !disabled && state.status !== 'conflict' && <div className="form-more">
-      {onAlternate && <Button type="button" variant="ghost" onClick={onAlternate.open}><onAlternate.icon size={16} aria-hidden="true" />{onAlternate.label}</Button>}
-      {onRemove && <Button type="button" variant="ghost" className="remove-link" onClick={onRemove}>{operation === 'goal' ? <Archive size={16} aria-hidden="true" /> : <Trash2 size={16} aria-hidden="true" />}{operation === 'budget' ? 'Clear plan' : operation === 'goal' ? 'Archive goal' : 'Remove this transaction'}</Button>}</div>}
+    {/* Rare actions stay one tap away; an archived account opens here because restoring it is the likely reason to come. */}
+    {(account || t) && operation !== 'refund' && operation !== 'reconcile' && <details className="more" open={!!account?.archived || !!state.errors?.archived}>
+      <summary>More<ChevronDown size={16} aria-hidden="true" /></summary><div className="grid gap-4">
+      {onAlternate && !locked && <Button type="button" variant="outline" className="justify-self-start" onClick={onAlternate.open}><onAlternate.icon size={16} aria-hidden="true" />{onAlternate.label}</Button>}
+      {account && <fieldset disabled={locked} className="min-w-0">{archive(archiveRefusal(account.id, [account]))}</fieldset>}
+      {t && <RecordHistory workspace={workspace} item={t.id} />}</div></details>}
+    {onRemove && !locked && <div className="form-more">
+      <Button type="button" variant="ghost" className="remove-link" onClick={onRemove}>{operation === 'goal' ? <Archive size={16} aria-hidden="true" /> : <Trash2 size={16} aria-hidden="true" />}{operation === 'budget' ? 'Clear plan' : operation === 'goal' ? 'Archive goal' : 'Remove this transaction'}</Button></div>}
     <p role={state.status === 'idle' ? 'status' : 'alert'} aria-live="polite" className="form-status">{state.message}</p>
     <div className="live-form-actions">{state.status === 'conflict' ? <a className="text-link" href={window.location.href}>Reload and compare</a>
       : <Button disabled={pending || (splitting && !splitReady) || (blocked && state.status !== 'uncertain')} type="submit" variant={operation === 'void' || operation === 'clear_budget' || operation === 'archive_goal' ? 'destructive' : 'default'}>{pending ? 'Saving…' : state.status === 'uncertain' ? 'Try saving again' : operation === 'void' ? 'Remove transaction' : operation === 'clear_budget' ? 'Clear plan' : operation === 'archive_goal' ? 'Archive goal' : operation === 'allocate' ? (draft.direction === 'release' ? 'Release' : 'Set aside') : operation === 'refund' ? 'Save refund' : operation === 'reconcile' ? 'Record correction' : 'Save'}</Button>}
       {!disabled && <Button type="button" variant="outline" onClick={close}>Cancel</Button>}</div>
-    {t && (operation === 'transaction' || operation === 'void') && <RecordHistory workspace={workspace} item={t.id} />}
   </form>;
   const where = workspaceName ?? 'this workspace';
   return <DialogContent showCloseButton={!disabled} className="transaction-dialog live-financial-dialog max-md:translate-x-0 max-md:translate-y-0">

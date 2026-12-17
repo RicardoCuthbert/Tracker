@@ -104,12 +104,12 @@ try {
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole('link', { name: /Personal · Private to you/ }).click();
-  await page.getByRole('heading', { name: 'Accounts', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Where your money went', exact: true }).waitFor();
   assert.equal(await page.getByRole('heading', { name: 'No spending to show', exact: true }).isVisible(), true);
   for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.locator('.empty-illustration').evaluateAll(images => Promise.all(images.map(image => image.decode())));
-    assert.equal(await page.locator('.empty-illustration').count(), 3);
+    assert.equal(await page.locator('.empty-illustration').count(), 2);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: `test-results/branding-empty-${width}.png`, fullPage: true });
   }
@@ -117,10 +117,10 @@ try {
   const workspaceURL = page.url();
   const w = new URL(workspaceURL).pathname.split('/').at(-1);
   await page.getByRole('link', { name: 'Finance Planner', exact: true }).click();
-  await page.getByRole('heading', { name: 'Your workspaces', exact: true }).waitFor();
-  await page.getByRole('link', { name: /Personal · Private to you/ }).click();
-  await page.getByRole('heading', { name: 'Accounts', exact: true }).waitFor();
-  assert.equal(page.url(), workspaceURL, 'Brand navigation preserves the authorized personal workspace');
+  await page.waitForURL(workspaceURL);
+  await page.goto(`${origin}/`);
+  assert.equal(page.url(), workspaceURL, 'Opening the app goes straight to the personal workspace');
+  await page.getByRole('heading', { name: 'Where your money went', exact: true }).waitFor();
   const pick = async (label, option) => {
     const dialog = page.getByRole('dialog').last();
     if (label === 'Transaction type') {
@@ -149,6 +149,7 @@ try {
     window.scrollTo(0, 0); return covered;
   }), [], `Add transaction stays above the page content at ${page.viewportSize().width}px`);
   // The dialog closes a moment before the refreshed page arrives, so reads after a save wait for their row.
+  const openFilter = () => page.locator('summary:visible').filter({ hasText: /^Filter$/ }).click();
   const save = async text => {
     if (page.viewportSize().width < 768) {
       await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running'));
@@ -158,6 +159,7 @@ try {
     }
     await closesWithToast(() => page.getByRole('dialog').last().getByRole('button', { name: 'Save', exact: true }).click(), text);
   };
+  await page.goto(`${workspaceURL}/accounts`);
   for (const [name, opening] of [['Fixture Cash', '1.000.000'], ['Fixture Savings', '0']]) {
     await page.getByRole('button', { name: 'Add account', exact: true }).click();
     await page.getByLabel('Account name', { exact: true }).fill(name);
@@ -167,6 +169,7 @@ try {
   await page.locator('.live-account-list').getByText('Fixture Savings', { exact: true }).first().waitFor();
   assert.match(await page.locator('.live-account-list').innerText(), /Fixture Savings\s+Private\s+Rp\s?0/);
   assert.equal(await page.getByRole('heading', { name: 'Add your first account', exact: true }).count(), 0);
+  await page.goto(workspaceURL);
   await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
   await pick('Transaction type', 'income');
   await page.getByLabel('Amount', { exact: true }).pressSequentially('2600000');
@@ -288,6 +291,8 @@ try {
       assert.equal(await page.locator('.overview-grid').evaluate(e => e.getBoundingClientRect().left), width < 360 ? 12 : width < 768 ? 16 : 24, `One page gutter at ${width}px`);
     }
     await page.getByRole('button', { name: /^Edit Fixture coffee, / }).click();
+    assert.equal(await page.getByRole('dialog').getByRole('button', { name: 'Record refund', exact: true }).count(), 0, 'Rare actions stay behind More');
+    await page.getByRole('dialog').locator('summary').filter({ hasText: 'More' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Record refund', exact: true }).waitFor();
     await page.getByRole('dialog').evaluate(dialog => Promise.all(dialog.getAnimations().map(animation => animation.finished)));
     await staysInside();
@@ -325,6 +330,9 @@ try {
   assert.deepEqual(Object.fromEntries(rows.map(r => [r.kind, r.n])), { expense: 2, income: 1, transfer: 1 });
   const shared = await rpcAs(users[0], 'create_shared_workspace');
   const invite = await rpcAs(users[0], 'invite_member', [shared, users[1]]);
+  await second.goto(`${origin}/`);
+  assert.equal(second.url(), `${origin}/workspaces`, 'A waiting invitation is not skipped on launch');
+  await second.getByRole('button', { name: 'Accept invitation', exact: true }).waitFor();
   await rpcAs(users[1], 'accept_invite', [invite]);
   // SHARED_VISIBILITY: shared is a read-only monitor of accounts each person marks visible.
   await page.bringToFront(); await page.goto(`${origin}/w/${shared}`);
@@ -336,7 +344,7 @@ try {
   await page.goto(`${origin}/w/${shared}/transactions`); await page.waitForURL(new RegExp(`/w/${shared}\\?month=`));
   await page.goto(`${origin}/w/${w}/accounts`);
   const toggleVisibility = async () => {
-    await page.getByRole('button', { name: /^Fixture Cash, .*Edit account$/ }).click(); await staysInside();
+    await page.getByRole('button', { name: 'Edit Fixture Cash', exact: true }).click(); await staysInside();
     await page.getByRole('switch', { name: 'Show to partner' }).click(); await save(/partner can see this account|private again/);
   };
   await toggleVisibility();
@@ -357,12 +365,15 @@ try {
   await page.getByRole('button', { name: 'Add account', exact: true }).click();
   await page.getByLabel('Account name', { exact: true }).fill('BCA Tabungn');
   await page.getByLabel('Opening date', { exact: true }).fill('2026-01-01'); await save();
-  await page.getByRole('button', { name: /^BCA Tabungn, .*Edit account$/ }).click();
+  await page.getByRole('button', { name: 'Edit BCA Tabungn', exact: true }).click();
   await page.getByLabel('Account name', { exact: true }).fill('BCA Tabungan'); await save(/Account updated/);
-  await page.getByRole('button', { name: /^BCA Tabungan, Rp\s?0, private\. Edit account$/ }).click();
+  await page.getByRole('link', { name: /^BCA Tabungan, Rp\s?0, private\. See transactions$/ }).waitFor();
+  await page.getByRole('button', { name: 'Edit BCA Tabungan', exact: true }).click();
+  await page.getByRole('dialog').locator('summary').filter({ hasText: 'More' }).click();
   await page.getByRole('switch', { name: 'Archive this account' }).click(); await save(/Account archived/);
-  await page.getByRole('button', { name: /^BCA Tabungan, .*, archived\. Edit account$/ }).waitFor();
-  await page.getByRole('button', { name: /^Fixture Cash, .*Edit account$/ }).click();
+  await page.getByRole('link', { name: /^BCA Tabungan, .*, archived\. See transactions$/ }).waitFor();
+  await page.getByRole('button', { name: 'Edit Fixture Cash', exact: true }).click();
+  await page.getByRole('dialog').locator('summary').filter({ hasText: 'More' }).click();
   assert.equal(await page.getByRole('switch', { name: 'Archive this account' }).isDisabled(), true, 'An account holding money cannot be archived');
   await page.getByRole('dialog').getByText(/^Move or correct the remaining balance first\. Balance: Rp[\d.]+\.$/).waitFor();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -378,8 +389,10 @@ try {
   await page.getByRole('button', { name: 'Fixture Salary, archived. Edit category', exact: true }).click();
   await page.getByRole('switch', { name: 'Archive this category' }).click(); await save(/Category restored/);
   // Demo Day step 3: an account's history shows its exact running balance; search finds notes case-insensitively.
-  await page.getByRole('link', { name: 'History of Fixture Cash', exact: true }).click();
+  await page.getByRole('link', { name: /^Fixture Cash, .*See transactions$/ }).click();
   await page.waitForURL(/\/transactions\?month=\d{4}-\d{2}&account=/);
+  await page.getByText(/^Showing \d+ entr(y|ies) · Fixture Cash$/).filter({ visible: true }).waitFor();
+  await openFilter();
   assert.equal(await page.getByLabel('Account', { exact: true }).inputValue(), await page.evaluate(() => new URL(location.href).searchParams.get('account')));
   assert.ok(await page.locator('.ledger-rows .entry-tag', { hasText: /^Balance Rp/ }).count() > 0, 'Account view shows running balances');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'Filters reflow at 320px');
@@ -393,7 +406,7 @@ try {
   await page.reload();
   await page.getByRole('searchbox', { name: 'Search notes' }).fill('GROCERIES');
   const posted = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === `/w/${w}/transactions/search`);
-  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Search notes' }).press('Enter');
   const postResponse = await posted, postHeaders = await postResponse.allHeaders();
   assert.equal(postResponse.status(), 303);
   assert.doesNotMatch(postHeaders.location, /groceries|q=/i, 'Search text never enters the redirect URL');
@@ -433,7 +446,7 @@ try {
   await page.goto(`${origin}/w/${w}/budgets?month=${month}`);
   await page.getByRole('heading', { name: 'Budgets', exact: true }).waitFor();
   const row = name => page.locator('.budget-row').filter({ has: page.locator('.category-name', { hasText: new RegExp(`^${name}`) }) });
-  assert.match(await row('Makan').innerText(), /Unset[\s\S]*No plan/, 'An unset plan reads Unset, not Rp0');
+  assert.match(await row('Makan').innerText(), /No plan/, 'An unset plan reads No plan, not Rp0');
   await page.getByRole('button', { name: 'Set plan for Makan', exact: true }).click();
   await page.getByLabel('Monthly plan', { exact: true }).fill('2.000.000'); await save(/Plan saved/);
   await page.getByRole('button', { name: 'Edit plan for Makan', exact: true }).waitFor();
@@ -457,13 +470,14 @@ try {
   await page.getByRole('button', { name: 'Set plan for Uncategorized', exact: true }).click();
   await page.getByLabel('Monthly plan', { exact: true }).fill('0'); await save(/Plan saved/);
   await page.getByRole('button', { name: 'Edit plan for Uncategorized', exact: true }).waitFor();
-  assert.doesNotMatch(await row('Uncategorized').innerText(), /Unset|No plan/, 'Rp0 is a plan, not unset');
+  assert.doesNotMatch(await row('Uncategorized').innerText(), /No plan/, 'Rp0 is a plan, not unset');
   await page.getByRole('button', { name: 'Edit plan for Uncategorized', exact: true }).click(); await staysInside();
   await page.getByRole('dialog').getByRole('button', { name: 'Clear plan', exact: true }).click();
   await closesWithToast(() => page.getByRole('dialog').last().getByRole('button', { name: 'Clear plan', exact: true }).click(), /Plan cleared/);
   await page.getByRole('button', { name: 'Set plan for Uncategorized', exact: true }).waitFor();
-  assert.match(await row('Uncategorized').innerText(), /Unset[\s\S]*No plan/);
+  assert.match(await row('Uncategorized').innerText(), /No plan/);
   // Demo Day step 6: six months of income vs net spending with an exact table; empty months say so instead of Rp0.
+  await page.locator('summary:visible').filter({ hasText: /^Exact amounts$/ }).click();
   const trend = page.locator('.trend-table tbody tr');
   assert.equal(await trend.count(), 6);
   const thisMonth = await rpcAs(users[0], 'monthly_report', [w, `${month}-01`]);
@@ -494,6 +508,7 @@ try {
   const reportBefore = await rpcAs(users[0], 'monthly_report', [w, `${month}-01`]);
   await page.goto(`${origin}/w/${w}/transactions?month=${month}`);
   await page.getByRole('button', { name: /^Edit Sepatu, / }).click();
+  await page.getByRole('dialog').locator('summary').filter({ hasText: 'More' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Record refund', exact: true }).click();
   await page.getByRole('dialog').getByText('Up to Rp300.000 left to refund (Rp0 of Rp300.000 refunded so far).', { exact: true }).waitFor();
   await page.getByLabel('Refund amount', { exact: true }).fill('400.000');
@@ -509,6 +524,7 @@ try {
   await rpcAs(users[0], 'save_transaction', [w, randomUUID(), JSON.stringify({ id: shoes.id, kind: 'expense', amount: '320000', account_id: cash, economic_date: today, description: 'Sepatu' }), 1]);
   await page.reload();
   await page.getByRole('button', { name: /^Edit Sepatu, / }).click();
+  await page.getByRole('dialog').locator('summary').filter({ hasText: 'More' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Show history', exact: true }).click();
   const historyText = await page.getByRole('dialog').locator('.record-history ol').innerText();
   assert.match(historyText, /You · \d{1,2} \w{3} \d{4}, \d{2}:\d{2} WIB[\s\S]*Added expense Rp300\.000[\s\S]*Amount Rp300\.000 → Rp320\.000/);
@@ -519,7 +535,8 @@ try {
   const recorded = BigInt(await balanceOf());
   const reportUncorrected = await rpcAs(users[0], 'monthly_report', [w, `${month}-01`]);
   await page.goto(`${origin}/w/${w}/accounts`);
-  await page.getByRole('button', { name: /^Fixture Cash, .*Edit account$/ }).click();
+  await page.getByRole('button', { name: 'Edit Fixture Cash', exact: true }).click();
+  await page.getByRole('dialog').locator('summary').filter({ hasText: 'More' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Reconcile', exact: true }).click();
   await page.getByLabel('Real balance', { exact: true }).fill(recorded.toString());
   await page.getByRole('dialog').getByText('It matches the recorded balance. Nothing to record.', { exact: true }).waitFor();
@@ -597,6 +614,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 900 });
   // D9: the CSV is the whole personal ledger with exact integer amounts, never cached, named only by date; others get nothing.
   await page.goto(`${origin}/w/${w}/transactions?month=${month}`);
+  await openFilter();
   const exportUrl = await page.getByRole('link', { name: 'Export CSV', exact: true }).getAttribute('href');
   const exported = await contexts[0].request.get(`${origin}${exportUrl}`, { maxRedirects: 0 });
   assert.equal(exported.status(), 200);

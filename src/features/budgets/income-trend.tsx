@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatIDR, monthLabel } from '@/lib/prototype';
 import type { trendRows } from './trend-data';
@@ -25,10 +26,10 @@ export function IncomeTrend({ rows }: { rows: ReturnType<typeof trendRows> }) {
           <Line dataKey="income" name="Income" type="linear" stroke="var(--money-in)" strokeWidth={3} dot={{ r: 4 }} connectNulls={false} isAnimationActive={false} />
           <Line dataKey="spending" name="Net spending" type="linear" stroke="var(--action)" strokeDasharray="6 4" strokeWidth={3} dot={{ r: 4 }} connectNulls={false} isAnimationActive={false} />
         </LineChart></ResponsiveContainer></div>}
-    <div className="trend-table-scroll" tabIndex={0} role="region" aria-label="Exact monthly amounts, scrollable"><table className="transaction-table trend-table"><caption className="sr-only">Exact monthly income and net spending in IDR</caption>
+    <details className="more" open={unsafe}><summary>Exact amounts<ChevronDown size={16} aria-hidden="true" /></summary><div className="trend-table-scroll" tabIndex={0} role="region" aria-label="Exact monthly amounts, scrollable"><table className="transaction-table trend-table"><caption className="sr-only">Exact monthly income and net spending in IDR</caption>
       <thead><tr><th scope="col">Month</th><th scope="col">Income</th><th scope="col">Net spending</th></tr></thead>
       <tbody>{rows.map(r => <tr key={r.month}><th scope="row">{monthLabel(r.month)}</th>
         <td className="money">{r.incomeExact === null ? 'No entries' : formatIDR(r.incomeExact)}</td>
-        <td className="money">{r.spendingExact === null ? 'No entries' : formatIDR(r.spendingExact)}</td></tr>)}</tbody></table></div>
+        <td className="money">{r.spendingExact === null ? 'No entries' : formatIDR(r.spendingExact)}</td></tr>)}</tbody></table></div></details>
   </>;
 }

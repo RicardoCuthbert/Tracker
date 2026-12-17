@@ -209,3 +209,19 @@ Evidence: `tests/db/budgets.test.mjs`, `tests/unit/trend.test.ts`, `tests/unit/t
   are `--chart-1…8`). `tests/unit/theme-contrast.test.ts` reads the CSS and checks both themes: text and amounts
   ≥ 4.5:1 on every surface, chart hues ≥ 4.5:1 on the surface, white on filled buttons and the hero ≥ 4.5:1, lines
   and borders ≥ 3:1.
+
+## Simpler screens (2026-12-17)
+
+Owner brief: Valen (non-IT) found the app complex. Supersedes the placement notes above; no feature, RPC or rule changed.
+
+- **Launch**: `/` (manifest `start_url`, logo, sign-in page) opens the personal workspace. A waiting invitation, a missing
+  session or an error goes to `/workspaces`. The manifest `id` stays `/workspaces` so existing installs keep their identity.
+- **Overview**: no account list (it has its own tab), biggest-spend line or second month title.
+- **Transactions**: search box plus **Filter**, which holds account, category, type, Apply and Export CSV. The header names
+  the active account, category and type.
+- **Budgets**: one summary card; row buttons read "Set plan" / "Edit" (full name for screen readers); an unset plan reads
+  "No plan"; the six-month table opens under "Exact amounts" (open by default when the chart is omitted).
+- **Accounts**: a row opens that account's transactions this month; **Edit** opens the form.
+- **Dialogs**: **More** holds Record refund and history (transactions), Reconcile and archive (accounts).
+
+Checks: `tests/e2e/transactions.mjs` covers launch, the invitation case, hidden-until-opened actions and every moved control.

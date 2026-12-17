@@ -229,8 +229,8 @@ Accounts `/w/[id]/accounts`; month in `?month=` with prev/next and a month picke
 Desktop ≥1024: sidebar + topbar (privacy badge, account menu). Below 1024: brand +
 workspace chip topbar, 4-item bottom nav, floating "Add transaction" button above it,
 transaction dialog as full-screen sheet. Ledger rows ≥60px (≤64), grouped by day with a
-day spent subtotal. Overview summary: closing-cash hero + income + net spending, then a
-one-line biggest-spend insight. 320px reflow verified.
+day spent subtotal. Overview summary: closing-cash hero + income + net spending. Rare
+controls sit in a `details.more` disclosure (one level only). 320px reflow verified.
 
 **Feedback.** Toasts (sonner) render inside `PrivateView`'s concealed container, only
 after `status === 'saved'`, dismissed on identity discard and when another financial

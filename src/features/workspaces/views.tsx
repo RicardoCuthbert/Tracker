@@ -12,6 +12,6 @@ export function FinancialNotice({ error, retry }: { error: FinancialFailure; ret
 export function LiveHeading({ email, children }: { email?: string; children?: React.ReactNode }) {
   return <>
     <div className="discovery-top"><BrandLogo /><AccountMenu email={email} /></div>
-    <header className="page-heading"><div><h1>Your workspaces</h1><p>Choose where to record today’s money.</p></div>{children}</header>
+    <header className="page-heading"><div><h1>Your workspaces</h1><p>Record your money in Personal. Shared is view only.</p></div>{children}</header>
   </>;
 }
