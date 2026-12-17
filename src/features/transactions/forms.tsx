@@ -367,12 +367,13 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
         <div className="chip-field" role="group" aria-label="Common reasons"><div className="chips">{reasons.map(reason => <button key={reason} type="button" className="chip" aria-pressed={draft.reason === reason} onClick={() => update('reason', reason)}>{reason}</button>)}</div></div>
         {field('reason', 'Reason')}</>}
     </fieldset>
+    {(onRemove || onAlternate) && !disabled && state.status !== 'conflict' && <div className="form-more">
+      {onAlternate && <Button type="button" variant="ghost" onClick={onAlternate.open}><onAlternate.icon size={16} aria-hidden="true" />{onAlternate.label}</Button>}
+      {onRemove && <Button type="button" variant="ghost" className="remove-link" onClick={onRemove}>{operation === 'goal' ? <Archive size={16} aria-hidden="true" /> : <Trash2 size={16} aria-hidden="true" />}{operation === 'budget' ? 'Clear plan' : operation === 'goal' ? 'Archive goal' : 'Remove this transaction'}</Button>}</div>}
     <p role={state.status === 'idle' ? 'status' : 'alert'} aria-live="polite" className="form-status">{state.message}</p>
     <div className="live-form-actions">{state.status === 'conflict' ? <a className="text-link" href={window.location.href}>Reload and compare</a>
       : <Button disabled={pending || (splitting && !splitReady) || (blocked && state.status !== 'uncertain')} type="submit" variant={operation === 'void' || operation === 'clear_budget' || operation === 'archive_goal' ? 'destructive' : 'default'}>{pending ? 'Saving…' : state.status === 'uncertain' ? 'Try saving again' : operation === 'void' ? 'Remove transaction' : operation === 'clear_budget' ? 'Clear plan' : operation === 'archive_goal' ? 'Archive goal' : operation === 'allocate' ? (draft.direction === 'release' ? 'Release' : 'Set aside') : operation === 'refund' ? 'Save refund' : operation === 'reconcile' ? 'Record correction' : 'Save'}</Button>}
-      {!disabled && <Button type="button" variant="outline" onClick={close}>Cancel</Button>}
-      {onRemove && !disabled && state.status !== 'conflict' && <Button type="button" variant="ghost" className="remove-link" onClick={onRemove}>{operation === 'goal' ? <Archive size={16} aria-hidden="true" /> : <Trash2 size={16} aria-hidden="true" />}{operation === 'budget' ? 'Clear plan' : operation === 'goal' ? 'Archive goal' : 'Remove this transaction'}</Button>}
-      {onAlternate && !disabled && state.status !== 'conflict' && <Button type="button" variant="ghost" onClick={onAlternate.open}><onAlternate.icon size={16} aria-hidden="true" />{onAlternate.label}</Button>}</div>
+      {!disabled && <Button type="button" variant="outline" onClick={close}>Cancel</Button>}</div>
     {t && (operation === 'transaction' || operation === 'void') && <RecordHistory workspace={workspace} item={t.id} />}
   </form>;
   const where = workspaceName ?? 'this workspace';

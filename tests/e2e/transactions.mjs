@@ -136,6 +136,19 @@ try {
     await dialog.waitForElementState('hidden');
     await toast.filter({ hasText: text }).last().waitFor();
   };
+  // The sheet's own box can fit while its content still scrolls sideways (17 Dec phone report).
+  const staysInside = async () => assert.deepEqual(await page.getByRole('dialog').last().evaluate(e => [e.scrollWidth - e.clientWidth, e.scrollLeft]), [0, 0],
+    `Dialog does not scroll sideways at ${page.viewportSize().width}px`);
+  const addStaysOnTop = async () => assert.deepEqual(await page.evaluate(async () => {
+    const button = document.querySelector('.add-transaction'), covered = [];
+    for (let y = 0; y <= document.documentElement.scrollHeight - innerHeight; y += 100) {
+      window.scrollTo(0, y); await new Promise(requestAnimationFrame);
+      const r = button.getBoundingClientRect();
+      if ([0.1, 0.5, 0.9].some(x => !button.contains(document.elementFromPoint(r.x + r.width * x, r.y + r.height / 2)))) covered.push(y);
+    }
+    window.scrollTo(0, 0); return covered;
+  }), [], `Add transaction stays above the page content at ${page.viewportSize().width}px`);
+  // The dialog closes a moment before the refreshed page arrives, so reads after a save wait for their row.
   const save = async text => {
     if (page.viewportSize().width < 768) {
       await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running'));
@@ -151,6 +164,7 @@ try {
     await page.getByLabel('Opening date', { exact: true }).fill('2026-01-01');
     await page.getByLabel('Opening balance', { exact: false }).fill(opening); await save();
   }
+  await page.locator('.live-account-list').getByText('Fixture Savings', { exact: true }).first().waitFor();
   assert.match(await page.locator('.live-account-list').innerText(), /Fixture Savings\s+Private\s+Rp\s?0/);
   assert.equal(await page.getByRole('heading', { name: 'Add your first account', exact: true }).count(), 0);
   await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
@@ -202,6 +216,7 @@ try {
   assert.equal(await page.getByLabel('Amount', { exact: true }).inputValue(), 'Rp300.000');
   await background.close();
   await closesWithToast(() => page.getByRole('button', { name: 'Try saving again' }).click(), /Expense saved/);
+  await page.locator('.ledger-rows .ledger-row').first().waitFor();
   assert.equal(await page.locator('.ledger-rows .ledger-row').count(), 1);
   await page.locator('button.ledger-row').filter({ hasText: 'Fixture groceries' }).click();
   await page.getByLabel('Amount', { exact: true }).fill('250.000');
@@ -224,7 +239,7 @@ try {
   await page.getByLabel('Amount', { exact: true }).fill('250.000');
   await page.getByRole('button', { name: 'Other date', exact: true }).click();
   await page.getByLabel('Choose date', { exact: true }).fill(`${month}-01`); await save();
-  assert.ok(await page.locator('.ledger-days > li').filter({ has: page.locator(`time[datetime="${month}-01"]`) }).filter({ hasText: 'Fixture groceries' }).count() > 0);
+  await page.locator('.ledger-days > li').filter({ has: page.locator(`time[datetime="${month}-01"]`) }).filter({ hasText: 'Fixture groceries' }).waitFor();
   await expense.click();
   await page.getByRole('button', { name: 'Remove this transaction', exact: true }).click();
   const confirm = page.getByRole('button', { name: 'Remove transaction', exact: true });
@@ -236,7 +251,8 @@ try {
   await expense.getByText('Removed', { exact: true }).waitFor();
   assert.equal(await page.getByRole('dialog').count(), 0);
   await page.getByLabel('Choose month').fill('2020-01');
-  await page.getByText('Nothing recorded this month').waitFor();
+  // While streaming, React briefly keeps a second, hidden copy of the page.
+  await page.getByText('Nothing recorded this month').filter({ visible: true }).waitFor();
   assert.equal(await page.getByRole('link', { name: /^Next month/ }).count(), 1, 'Past months can move forward');
   await page.goto(`${workspaceURL}?month=${month}`);
   await page.keyboard.press('Tab');
@@ -267,6 +283,16 @@ try {
     await page.screenshot({ path: `test-results/ux-current-${width}.png`, fullPage: true });
     assert.equal(await page.getByRole('navigation', { name: width >= 1024 ? 'Main navigation' : 'Mobile navigation', exact: true }).isVisible(), true,
       'The live workspace retains the reference app navigation');
+    if (width < 1024) {
+      await addStaysOnTop();
+      assert.equal(await page.locator('.overview-grid').evaluate(e => e.getBoundingClientRect().left), width < 360 ? 12 : width < 768 ? 16 : 24, `One page gutter at ${width}px`);
+    }
+    await page.getByRole('button', { name: /^Edit Fixture coffee, / }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Record refund', exact: true }).waitFor();
+    await page.getByRole('dialog').evaluate(dialog => Promise.all(dialog.getAnimations().map(animation => animation.finished)));
+    await staysInside();
+    await page.screenshot({ path: `test-results/edit-transaction-${width}.png` });
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
     const add = await page.getByRole('button', { name: 'Add transaction', exact: true }).boundingBox();
     assert.ok(add && add.y >= 0 && add.y + add.height <= 900, 'Everyday entry is reachable on the first screen');
     assert.equal(await page.locator('.ledger-row').evaluateAll(rows => rows.every(row => row.getBoundingClientRect().height <= 64)), true,
@@ -280,9 +306,11 @@ try {
     const navigation = page.getByRole('navigation', { name: width >= 1024 ? 'Main navigation' : 'Mobile navigation', exact: true });
     await navigation.getByRole('link', { name: 'Transactions', exact: true }).click();
     await page.getByRole('heading', { name: 'Transactions', exact: true, level: 1 }).waitFor();
+    await page.waitForFunction(() => document.querySelectorAll('.ledger-days').length === 1); // streamed in
     const ledger = await page.locator('.ledger-days').boundingBox();
     assert.ok(ledger && ledger.y >= 0 && ledger.y < 900, 'Navigation reaches the transaction list');
     assert.equal(await navigation.getByRole('link', { name: 'Transactions', exact: true }).getAttribute('aria-current'), 'page', 'Navigation marks the current page');
+    if (width < 1024) { await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running')); await addStaysOnTop(); }
     await navigation.getByRole('link', { name: 'Overview', exact: true }).click();
     await page.getByRole('heading', { name: 'Where your money went', exact: true }).waitFor();
   }
@@ -308,7 +336,7 @@ try {
   await page.goto(`${origin}/w/${shared}/transactions`); await page.waitForURL(new RegExp(`/w/${shared}\\?month=`));
   await page.goto(`${origin}/w/${w}/accounts`);
   const toggleVisibility = async () => {
-    await page.getByRole('button', { name: /^Fixture Cash, .*Edit account$/ }).click();
+    await page.getByRole('button', { name: /^Fixture Cash, .*Edit account$/ }).click(); await staysInside();
     await page.getByRole('switch', { name: 'Show to partner' }).click(); await save(/partner can see this account|private again/);
   };
   await toggleVisibility();
@@ -380,6 +408,7 @@ try {
   assert.equal(await page.locator('.ledger-rows .entry-tag', { hasText: /^Balance/ }).count(), 0, 'No running balance outside an account view');
   await page.getByRole('link', { name: 'Next page', exact: true }).click();
   await page.waitForURL(/afterId=/);
+  await page.getByRole('link', { name: 'First page', exact: true }).waitFor();
   assert.doesNotMatch(page.url(), /groceries|q=/i);
   assert.equal((await matching()).length, 1, 'Next page stays filtered');
   assert.equal(await page.getByRole('searchbox', { name: 'Search notes' }).inputValue(), 'GROCERIES');
@@ -429,7 +458,7 @@ try {
   await page.getByLabel('Monthly plan', { exact: true }).fill('0'); await save(/Plan saved/);
   await page.getByRole('button', { name: 'Edit plan for Uncategorized', exact: true }).waitFor();
   assert.doesNotMatch(await row('Uncategorized').innerText(), /Unset|No plan/, 'Rp0 is a plan, not unset');
-  await page.getByRole('button', { name: 'Edit plan for Uncategorized', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit plan for Uncategorized', exact: true }).click(); await staysInside();
   await page.getByRole('dialog').getByRole('button', { name: 'Clear plan', exact: true }).click();
   await closesWithToast(() => page.getByRole('dialog').last().getByRole('button', { name: 'Clear plan', exact: true }).click(), /Plan cleared/);
   await page.getByRole('button', { name: 'Set plan for Uncategorized', exact: true }).waitFor();

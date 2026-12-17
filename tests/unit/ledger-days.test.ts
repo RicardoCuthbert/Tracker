@@ -17,6 +17,15 @@ test('groups listed entries by day; day spending is expenses minus refunds, excl
   ]);
 });
 
+test('a shortened list still totals the whole day, and shows no day without a listed entry', () => {
+  const list = [entry('1', '2026-12-17', 'expense', '34000'), entry('2', '2026-12-16', 'expense', '84000'),
+    entry('3', '2026-12-16', 'expense', '50000'), entry('4', '2026-12-16', 'refund', '1000'), entry('5', '2026-12-15', 'expense', '9000')];
+  assert.deepEqual(groupByDay(list, 2).map(d => [d.date, d.items.map(i => i.id), d.spent]), [
+    ['2026-12-17', ['1'], '34000'],
+    ['2026-12-16', ['2'], '133000'],
+  ]);
+});
+
 test('page header counts only the entries on this page, never claiming a month total (D3)', () => {
   assert.equal(showingLabel(0), 'Showing 0 entries');
   assert.equal(showingLabel(1), 'Showing 1 entry');

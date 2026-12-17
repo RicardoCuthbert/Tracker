@@ -31,7 +31,7 @@ export default async function WorkspacePage(request: WorkspaceParams) {
   const top = breakdown[0];
   const topShare = top ? percentOf(top.amount, report.netSpending) : null;
   // D1: the snapshot is the month's newest-first first page, so its first five are the latest.
-  const recent = transactions.slice(0, 5);
+  // shortcut: day totals see that page only (50 entries), use a server day total if one day can pass 45 entries.
   const all = `/w/${w}/transactions?month=${range.month}`;
   const plans = budgetSummary(report.categories);
   const over = BigInt(plans.remaining) < 0n;
@@ -81,8 +81,8 @@ export default async function WorkspacePage(request: WorkspaceParams) {
       <section className="panel area-recent" aria-labelledby="recent-heading">
         <div className="panel-heading"><div><h2 id="recent-heading">Latest transactions</h2><p className="small muted">Newest first</p></div>
           {transactions.length > 0 && <a className="text-link" href={all}>See all<ArrowRight size={16} aria-hidden="true" /></a>}</div>
-        {recent.length === 0 ? <EmptyState illustration="transactions" title="Nothing recorded this month" description="Add a transaction, or choose another month." />
-          : <LedgerList transactions={recent} accounts={accounts} categories={categories} colors={colors} formProps={formProps} dialogKey={key} />}
+        {transactions.length === 0 ? <EmptyState illustration="transactions" title="Nothing recorded this month" description="Add a transaction, or choose another month." />
+          : <LedgerList transactions={transactions} show={5} accounts={accounts} categories={categories} colors={colors} formProps={formProps} dialogKey={key} />}
       </section>
       <section className="panel area-categories" aria-labelledby="categories-heading">
         <div className="panel-heading"><div><h2 id="categories-heading">Where your money went</h2><p className="small muted">Net spending by category</p></div></div>

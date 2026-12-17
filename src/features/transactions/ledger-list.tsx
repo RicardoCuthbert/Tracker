@@ -7,14 +7,14 @@ import { categoryIcon } from './icons';
 
 type FormProps = Omit<ComponentProps<typeof FinancialDialog>, 'operation'>;
 
-/** Entries grouped by economic date, in the order given. Each active row opens its own edit/remove dialog. */
-export function LedgerList({ transactions, accounts, categories, colors, formProps, dialogKey }: {
-  transactions: Transaction[]; accounts: Account[]; categories: Category[]; colors: Record<string, string>; formProps: FormProps; dialogKey: (name: string) => string;
+/** Entries grouped by economic date, in the order given. Each active row opens its own edit/remove dialog. `show` shortens the list, not the day totals. */
+export function LedgerList({ transactions, show, accounts, categories, colors, formProps, dialogKey }: {
+  transactions: Transaction[]; show?: number; accounts: Account[]; categories: Category[]; colors: Record<string, string>; formProps: FormProps; dialogKey: (name: string) => string;
 }) {
   const accountName = (id: string | null) => accounts.find(a => a.id === id)?.name ?? 'Unavailable account';
-  return <ol className="ledger-days">{groupByDay(transactions).map(day => <li key={day.date}>
+  return <ol className="ledger-days">{groupByDay(transactions, show).map(day => <li key={day.date}>
     <div className="ledger-day"><h3><time dateTime={day.date}>{dayLabel(day.date)}</time></h3>
-      {day.spent !== '0' && <p className="tabular"><span className="sr-only">Net spending for listed entries: </span>{formatIDR(day.spent)} spent</p>}</div>
+      {day.spent !== '0' && <p className="tabular"><span className="sr-only">{show ? 'Net spending that day: ' : 'Net spending for listed entries: '}</span>{formatIDR(day.spent)} spent</p>}</div>
     <ul className="ledger-rows">{day.items.map(t => {
       const category = categories.find(c => c.id === t.categoryId)?.name;
       const Icon = categoryIcon(category, t.kind);

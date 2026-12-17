@@ -1,12 +1,14 @@
 import { validWorkspaceId, type Transaction, type TransactionCursor, type TransactionFilters } from '../../lib/supabase/finance.ts';
 import { validFinancialDate } from './validation.ts';
 
-/** Listed entries by economic date, in list order. `spent` follows net spending: expenses minus refunds, voided rows excluded. */
-export function groupByDay(transactions: Transaction[]) {
+/** Listed entries by economic date, in list order. `spent` follows net spending: expenses minus refunds, voided rows excluded.
+ * `show` lists only the first entries, but a listed day's `spent` still counts all of its given entries. */
+export function groupByDay(transactions: Transaction[], show = transactions.length) {
   const days = new Map<string, { date: string; items: Transaction[]; total: bigint }>();
-  for (const t of transactions) {
+  for (const [i, t] of transactions.entries()) {
     const day = days.get(t.economicDate) ?? { date: t.economicDate, items: [], total: 0n };
-    day.items.push(t);
+    if (i < show) day.items.push(t);
+    else if (!day.items.length) continue;
     if (!t.voided) day.total += t.kind === 'expense' ? BigInt(t.amount) : t.kind === 'refund' ? -BigInt(t.amount) : 0n;
     days.set(t.economicDate, day);
   }

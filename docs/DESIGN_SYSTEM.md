@@ -218,8 +218,8 @@ auth lede and dialog titles. Weights 400/500/600. Amounts always `formatIDR`
 (`Rp2.600.000`, `−Rp1.000`); input and display formats are identical.
 
 **Motion.** One easing `cubic-bezier(.2,.8,.2,1)`; durations 120/180/240ms. Allowed:
-control color/opacity feedback, one page-content entrance (opacity only on headings,
-since a transform would trap the fixed add button), dialog scale, mobile sheet slide-up,
+control color/opacity feedback, one page-content entrance (none on headings below 1024px,
+since any animation, even opacity, traps the fixed add button below the content), dialog scale, mobile sheet slide-up,
 skeleton shimmer, delayed privacy-curtain fade, toasts. Not allowed: counting balances,
 chart draw-in, parallax, looping decoration, bounce. `prefers-reduced-motion` removes all
 animation and transition.
