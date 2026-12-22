@@ -13,7 +13,11 @@ export const metadata: Metadata = {
   // iPhone home-screen launch (Android reads app/manifest.ts).
   appleWebApp: { capable: true, title: "Finance Planner", statusBarStyle: "default" },
 };
-export const viewport: Viewport = { themeColor: "#e0f2fe" };
+export const viewport: Viewport = {
+  // iPhone reports its safe areas only with "cover"; globals.css pads the edges with them.
+  viewportFit: "cover",
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#e0f2fe" }, { media: "(prefers-color-scheme: dark)", color: "#0b1620" }],
+};
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return <html lang="en" className={`${jakarta.variable} ${fraunces.variable}`}><body>{children}</body></html>;

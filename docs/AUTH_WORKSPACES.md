@@ -87,8 +87,8 @@ recovery link, updateUser against hosted Auth. No email was sent during testing.
 
 ## Sample routes closed in production — 2026-12-13
 
-`/budgets`, `/goals`, `/settings` (prototype data) now redirect to `/workspaces` when
-`NODE_ENV=production`; they remain a design reference under `npm run dev`. Sign-in and
+Superseded 2026-12-22: the samples are deleted. `/budgets` redirects to `/workspaces`; `/goals` and
+`/settings` are 404. Originally they redirected in production and stayed a reference under `npm run dev`. Sign-in and
 `/auth/ready` no longer link to them. HTTP smoke and both E2E scripts assert this.
 
 Google remains available with the existing provider credentials and exact Google
@@ -97,7 +97,7 @@ No allowed-user inserts are needed after 004. Users obtain their own UUID from
 `/workspaces`, exchange it outside the app, then owners save an in-app invitation.
 Recipient sees it only after signing in and must press **Accept invitation**.
 No email is sent for workspace invitations. Pending invites reserve capacity until
-acceptance/expiry; retrying the same invite reuses it. No removal/leave/reinvite of
+acceptance, expiry or cancellation; retrying the same invite reuses it. No removal/leave/reinvite of
 revoked membership or ownership controls pending lifecycle decisions.
 
 Official references checked: [Supabase SSR](https://supabase.com/docs/guides/auth/server-side/creating-a-client),
@@ -142,3 +142,13 @@ browser sessions and hosted direct API checks remain unverified until migrations
 Dashboard setup. Existing audit found missing hosted RPCs. Local tests cannot prove
 hosted configuration. Password recovery is implemented locally (section above); MFA,
 rate limits and real-data release remain separate gates.
+
+## Shorter sign-in and invitations — 2026-12-22
+
+- Sign-in, sign-up and the callback go straight to `/`. `/auth/ready` remains for a failed sign-out and "password updated".
+  The account menu links to `/auth/reset` (Change password).
+- Migration 010 `cancel_invite`: the owner cancels or the recipient declines a pending invitation. An accepted one is
+  refused; leaving or removing a member still waits for O03. Until 010 is applied on hosted, the button explains it isn't
+  available yet and nothing else changes.
+- The invite field accepts a whole chat message containing one ID; the ID has a Share button (copies where sharing is missing).
+- Checks: `tests/db/workspaces.test.mjs`, `tests/e2e/transactions.mjs`. No hosted change was made.

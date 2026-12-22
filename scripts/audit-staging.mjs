@@ -27,7 +27,7 @@ if (config) {
   await check('private_ledger_not_exposed', '/rest/v1/accounts?select=id&limit=0', { headers: { 'Accept-Profile': 'ledger' } }, (r, d) => ({ status: d?.code === 'PGRST106' ? 'PASS' : 'FAIL', code: d?.code ?? null }));
   const w = '00000000-0000-4000-8000-000000000000';
   const args = {
-    ensure_personal_workspace: {}, create_shared_workspace: {}, list_workspaces: {}, list_workspace_invitations: {}, invite_member: { w, recipient: w }, accept_invite: { invitation: w },
+    ensure_personal_workspace: {}, create_shared_workspace: {}, list_workspaces: {}, list_workspace_invitations: {}, invite_member: { w, recipient: w }, accept_invite: { invitation: w }, cancel_invite: { invitation: w },
     read_workspace: { w }, read_workspace_overview: { w, month_start: '2026-01-01' }, read_transactions: { w, from_date: '2026-01-01', until_date: '2026-02-01' }, monthly_report: { w, month_start: '2026-01-01' },
     save_financial_record: { w, op: w, entity: 'account', p: {}, expected_version: 0 }, save_transaction: { w, op: w, p: {}, expected_version: 0 },
     void_transaction: { w, op: w, item: w, expected_version: 0, reason: 'Synthetic anonymous authorization probe' },

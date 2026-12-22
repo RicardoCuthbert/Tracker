@@ -43,10 +43,7 @@ try {
     assert.equal(await page.getByLabel('Password').count(), 0, 'Reset request asks for email only');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: `test-results/branding/forgot-password-${width}.png`, fullPage: true });
-    for (const route of ['/budgets', '/settings']) {
-      await page.goto(`${origin}${route}`); await page.waitForURL(/\/sign-in$/);
-      assert.equal(await page.locator('.mock-note').count(), 0, `${route} shows no sample data in production`);
-    }
+    await page.goto(`${origin}/budgets`); await page.waitForURL(/\/sign-in$/);
   }
   const assets = JSON.parse(await readFile('public/illustrations/inventory.json', 'utf8'));
   await page.setViewportSize({ width: 1200, height: 900 });

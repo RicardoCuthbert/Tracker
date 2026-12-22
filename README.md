@@ -16,7 +16,7 @@
 
 **Finance Planner** membantu mencatat akun, pemasukan, pengeluaran, dan transfer dalam workspace pribadi atau bersama. Ringkasan bulanan memakai nilai **IDR rupiah utuh**, tanggal finansial **Asia/Jakarta**, serta tabel kategori dengan nominal persis di samping grafik.
 
-> **Status:** alur transaksi dan branding telah diimplementasikan serta diuji secara lokal. Budgets, goals, dan settings masih berupa **sample prototype** yang hanya terbuka di `npm run dev`. Verifikasi Supabase hosted dan persetujuan rilis belum selesai; jangan gunakan data keuangan nyata dahulu.
+> **Status:** alur transaksi dan branding telah diimplementasikan serta diuji secara lokal. Budgets dan goals sudah memakai data asli. Verifikasi Supabase hosted dan persetujuan rilis belum selesai; jangan gunakan data keuangan nyata dahulu.
 
 <a id="preview"></a>
 
@@ -57,11 +57,11 @@ Screenshot berikut memakai identitas dan transaksi sintetis dari pengujian lokal
 | Ringkasan bulanan | Income, net spending, closing cash, donut kategori dan tabel nominal persis | Perhitungan scoped per workspace; tanpa total gabungan pribadi/shared |
 | Penyimpanan & konflik | Konfirmasi setelah tersimpan, retry idempoten, pemeriksaan versi | Konflik membutuhkan reload; draft hanya di memori |
 | Identitas visual | Logo kucing, ikon aplikasi, ilustrasi empty state, desktop/mobile navigation | Ilustrasi melengkapi konteks, bukan menyatakan saldo atau sukses |
-| Budgets, goals, settings | Preview berlabel sample khusus dev; build produksi mengalihkan ke `/workspaces` | Belum menjadi fitur tulis keuangan live |
+| Budgets & goals | Budget bulanan per kategori, salin dari bulan lalu, tren 6 bulan, goal dengan uang yang disisihkan | Goals butuh migration 009 di hosted |
 
 **Alur utama:** masuk → pilih workspace → tambah akun dan saldo awal → catat transaksi → periksa bulan dan kategori.
 
-Route live: `/workspaces` dan `/w/[workspaceId]`. `/` membuka workspace personal (atau `/workspaces` bila belum login atau ada undangan); `/accounts` serta `/transactions` mengarah ke discovery workspace. Lupa password: `/forgot-password` → link email → `/auth/reset`. Preview sample `/budgets`, `/goals`, `/settings` hanya di dev; produksi mengalihkannya ke `/workspaces`.
+Route live: `/workspaces` dan `/w/[workspaceId]`. `/` membuka workspace personal (atau `/workspaces` bila belum login atau ada undangan); `/accounts` serta `/transactions` mengarah ke discovery workspace. Lupa password: `/forgot-password` → link email → `/auth/reset`. `/budgets` mengarah ke `/workspaces`.
 
 <a id="setup"></a>
 
@@ -154,8 +154,8 @@ Tracker/
 ├── src/app/                  # Routes, layouts, Auth, metadata dan ikon
 ├── src/features/
 │   ├── transactions/         # Form, validasi, command dan write boundary
-│   ├── workspaces/           # Discovery, sharing, live shell dan privasi
-│   └── prototype/            # Preview sample terpisah
+│   ├── budgets/, goals/       # Tren, salin budget dan status goal
+│   └── workspaces/           # Discovery, sharing, live shell dan privasi
 ├── src/components/           # shadcn/ui dan komponen brand
 ├── src/lib/                  # Money/date helpers dan Supabase clients/contracts
 ├── supabase/migrations/      # Schema, operasi ledger dan workspace RPC

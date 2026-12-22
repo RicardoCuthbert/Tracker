@@ -13,7 +13,7 @@ from unnest(array[
   'public.save_split_income(uuid,uuid,jsonb)', 'public.read_shared_view(uuid,date)',
   'public.read_transaction_page(uuid,date,date,jsonb,integer,jsonb)', 'public.read_workspace_overview_v2(uuid,date)',
   'public.clear_budget(uuid,uuid,uuid,integer)', 'public.read_refundable(uuid,uuid)',
-  'public.read_record_history(uuid,text,uuid,bigint)'
+  'public.read_record_history(uuid,text,uuid,bigint)', 'public.cancel_invite(uuid)'
 ]) expected(signature);
 
 select p.proname,p.proargnames,pg_get_function_identity_arguments(p.oid) as argument_types,
@@ -25,7 +25,7 @@ where n.nspname='public' and p.proname in (
   'ensure_personal_workspace','create_shared_workspace','invite_member','accept_invite','list_workspaces',
   'read_workspace','read_workspace_overview','read_transactions','monthly_report','save_financial_record','save_transaction',
   'void_transaction','allocate_goal','archive_goal','read_audit','list_workspace_invitations','save_split_income','read_shared_view',
-  'read_transaction_page','read_workspace_overview_v2','clear_budget','read_refundable','read_record_history') order by p.proname;
+  'read_transaction_page','read_workspace_overview_v2','clear_budget','read_refundable','read_record_history','cancel_invite') order by p.proname;
 
 -- Migration 004 markers: all three true means 004 is applied.
 select to_regprocedure('public.list_workspace_invitations()') is not null as has_invitation_inbox,
@@ -72,3 +72,7 @@ where table_schema='ledger' and grantee in ('anon','authenticated') order by tab
 -- Confirm exposed schemas in dashboard as well; ledger must never be included.
 select current_setting('pgrst.db_schemas',true) as configured_api_schemas;
 select to_regclass('supabase_migrations.schema_migrations') is not null as has_migration_history;
+
+-- Migration 010 marker: both true means 010 is applied (cancel or decline a waiting invitation).
+select to_regprocedure('public.cancel_invite(uuid)') is not null as has_cancel_invite,
+  coalesce(not has_function_privilege('anon',to_regprocedure('public.cancel_invite(uuid)'),'EXECUTE'),false) as cancel_grants_ok;

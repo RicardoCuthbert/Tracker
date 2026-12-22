@@ -15,8 +15,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ wor
   const form = await request.formData().catch(() => null);
   const field = (key: string) => { const v = form?.get(key); return typeof v === 'string' ? v : ''; };
   const month = monthRange(field('month') || undefined)?.month ?? monthRange()!.month;
-  const response = go(listHref(path, month, { account_id: field('account'), category_id: field('category'), kind: field('kind') }));
-  const q = field('clear') ? '' : searchText(field('q'));
+  const clear = !!field('clear');
+  const q = clear ? '' : searchText(field('q'));
+  const all = field('period') === 'all' || (!!q && field('period') !== 'month');
+  const response = go(listHref(path, month, clear ? {} : { account_id: field('account'), category_id: field('category'), kind: field('kind'), q: q ?? 'kept', all }));
   // Too long is only possible from a crafted post (maxLength=100); keep the current search unchanged.
   if (q === null) return response;
   if (q) response.cookies.set(searchCookie, JSON.stringify({ u: session.user.id, q }), { httpOnly: true, secure: true, sameSite: 'lax', path });

@@ -20,7 +20,7 @@ export async function signInPassword(_state: { message: string }, form: FormData
     if (error) return { message: 'That email and password didn’t work. If you just signed up, confirm your email first.' };
   } catch { return { message: 'We couldn’t reach the sign-in service. Try again.' }; }
   revalidatePath('/', 'layout');
-  redirect('/auth/ready');
+  redirect('/');
 }
 
 export async function signUp(_state: { message: string }, form: FormData) {
@@ -37,7 +37,7 @@ export async function signUp(_state: { message: string }, form: FormData) {
   } catch { return { message: 'We couldn’t reach the sign-in service. Try again.' }; }
   if (authenticated) {
     revalidatePath('/', 'layout');
-    redirect('/auth/ready');
+    redirect('/');
   }
   return { message: 'Check your inbox to confirm your email. Already have an account? Sign in instead.' };
 }

@@ -5,6 +5,7 @@ import { verifiedSession } from '@/lib/supabase/session';
 import { financeReader } from '@/lib/supabase/finance';
 import { financialError } from '@/lib/supabase/errors';
 import { FinancialNotice, LiveHeading } from '@/features/workspaces/views';
+import { NavLink } from '@/features/workspaces/nav-link';
 import { ManagementForm } from '@/features/workspaces/management-form';
 import { CopyId } from '@/features/workspaces/copy-id';
 import { Input } from '@/components/ui/input';
@@ -25,11 +26,11 @@ export default async function WorkspacesPage() {
   const pending = invitations.ok ? invitations.data : [];
   return <main className="live-discovery"><LiveHeading email={session.user.email} />
     {!result.ok ? <FinancialNotice error={result.error} retry="/workspaces" /> :
-      result.data.length === 0 ? <section className="panel grid gap-4"><h2>No workspaces yet</h2><p>Your personal workspace hasn’t been set up.</p><a className="text-link" href="/auth/ready">Set up my personal workspace</a></section> :
-      <section className="live-workspace-cards enter" aria-label="Your workspaces">{result.data.map(w => <a key={w.id} className="panel live-workspace-card" href={`/w/${w.id}`}>
+      result.data.length === 0 ? <section className="panel grid gap-4"><h2>No workspaces yet</h2><p>Your personal workspace hasn’t been set up.</p><a className="text-link" href="/workspaces">Try again</a></section> :
+      <section className="live-workspace-cards enter" aria-label="Your workspaces">{result.data.map(w => <NavLink key={w.id} className="panel live-workspace-card" href={`/w/${w.id}`}>
         <span className="card-art"><Image src={`/illustrations/${w.kind === 'personal' ? 'care-for-the-cat.svg' : 'walking-together.svg'}`} alt="" width={180} height={120} unoptimized /></span>
         <span className="card-body"><h2>{w.name}</h2><span className="small muted inline-flex items-center gap-2">{w.kind === 'personal' ? <LockKeyhole size={14} aria-hidden="true" /> : <Users size={14} aria-hidden="true" />}{w.kind === 'personal' ? 'Personal · Private to you' : `Shared · View only · ${w.role === 'owner' ? 'You own it' : 'You’re a member'}`}</span></span>
-        <span className="text-link">Open<ArrowRight size={16} aria-hidden="true" /></span></a>)}</section>}
+        <span className="text-link">Open<ArrowRight size={16} aria-hidden="true" /></span></NavLink>)}</section>}
     {!invitations.ok ? <FinancialNotice error={invitations.error} retry="/workspaces" /> : pending.length > 0 && <section className="panel grid gap-4 mt-6" aria-label="Workspace invitations">
       <h2>Invitations <span className="badge">{pending.length}</span></h2>
       {pending.map(i => <div key={i.id} className="grid gap-2 border-t pt-4"><h3>{i.name}</h3>
@@ -37,6 +38,7 @@ export default async function WorkspacesPage() {
         {i.recipient_id === session.user.id ? <><p>Your partner sees only the accounts each of you marks as visible.</p>
           <ManagementForm operation="accept" label="Accept invitation"><input type="hidden" name="invitation" value={i.id} /></ManagementForm></>
           : <p className="small muted">Waiting for <code title={i.recipient_id}>{i.recipient_id.slice(0, 8)}…</code> to accept.</p>}
+        <ManagementForm operation="cancel" label={i.recipient_id === session.user.id ? 'Decline' : 'Cancel invitation'}><input type="hidden" name="invitation" value={i.id} /></ManagementForm>
       </div>)}
     </section>}
     {result.ok && <details className="panel live-sharing mt-6"><summary>Manage sharing<ChevronDown size={16} aria-hidden="true" /></summary><section className="grid gap-6 mt-4" aria-label="Workspace management">
@@ -46,7 +48,7 @@ export default async function WorkspacesPage() {
       {result.data.filter(w => w.kind === 'shared' && w.role === 'owner').map(w => <div className="grid gap-3" key={w.id}>
         <h3>Invite someone to {w.name}</h3><p className="small muted">They need a verified account. The invitation holds a seat for seven days.</p>
         <ManagementForm operation="invite" label="Create invitation"><input type="hidden" name="workspace" value={w.id} />
-          <Label htmlFor={`recipient-${w.id}`}>Their invite ID</Label><Input id={`recipient-${w.id}`} name="recipient" required maxLength={36} autoComplete="off" spellCheck={false} />
+          <Label htmlFor={`recipient-${w.id}`}>Their invite ID</Label><Input id={`recipient-${w.id}`} name="recipient" required maxLength={1000} autoComplete="off" spellCheck={false} placeholder="Paste the ID or their message" />
         </ManagementForm></div>)}
     </section></details>}
   </main>;

@@ -1,12 +1,13 @@
 import { redirect } from 'next/navigation';
-import { ChevronDown, Download, Search } from 'lucide-react';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { ChevronDown, Search } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { EmptyState } from '@/components/brand/empty-state';
 import { monthLabel } from '@/lib/prototype';
-import { FinancialDialog } from '@/features/transactions/forms';
+import { AddEntry } from '@/features/transactions/add-entry';
 import { LedgerList } from '@/features/transactions/ledger-list';
 import { listHref, showingLabel } from '@/features/transactions/ledger-days';
+import { NavLink } from '@/features/workspaces/nav-link';
 import { LiveShell } from '@/features/workspaces/live-shell';
 import { MonthNav } from '@/features/workspaces/month-nav';
 import { loadWorkspace, type WorkspaceParams } from '../workspace-data';
@@ -16,20 +17,24 @@ export default async function TransactionsPage(request: WorkspaceParams) {
   if ('view' in result) return result.view;
   // SV2: the shared workspace has no ledger pages to write to; its monitor is the overview.
   if (result.shared) redirect(`/w/${result.shared.w}?month=${result.shared.range.month}`);
-  const { session, w, range, today, workspace, accounts, categories, transactions, colors, formProps, key, paged, filters } = result.data;
+  const { w, range, today, shell, accounts, categories, transactions, colors, formProps, key, paged, filters } = result.data;
+  const filtered = Object.keys(filters).length > 0;
   const last = transactions.at(-1);
   const path = `/w/${w}/transactions`;
-  const shown = [accounts.find(a => a.id === filters.account_id)?.name, categories.find(c => c.id === filters.category_id)?.name,
-    filters.kind && filters.kind.charAt(0).toUpperCase() + filters.kind.slice(1)].filter(Boolean);
-  return <LiveShell workspace={workspace} email={session.user.email} current="transactions" month={range.month}>
+  const shown = [filters.q && `“${filters.q}”`, accounts.find(a => a.id === filters.account_id)?.name, categories.find(c => c.id === filters.category_id)?.name,
+    filters.kind && filters.kind.charAt(0).toUpperCase() + filters.kind.slice(1), filters.all && 'All months'].filter(Boolean);
+  return <LiveShell {...shell} current="transactions">
     <div className="page-heading enter">
       <div><h1>Transactions</h1><p>{[showingLabel(transactions.length), ...shown].join(' · ')}</p></div>
-      <div className="heading-actions"><MonthNav month={range.month} current={today.slice(0, 7)} path={path} />
-        <FinancialDialog key={key('transaction')} {...formProps} operation="transaction" className="add-transaction" disabled={!accounts.some(a => !a.archived)} /></div>
+      <div className="heading-actions">{filters.all ? <NavLink className="text-link" href={listHref(path, range.month, { ...filters, all: false })}>Only {monthLabel(range.month)}</NavLink>
+        : <MonthNav month={range.month} current={today.slice(0, 7)} path={path} filters={filters} />}
+        <AddEntry formProps={formProps} dialogKey={key} /></div>
     </div>
     {/* D4: posts to ./search, which keeps the typed text in a user-bound httpOnly cookie and redirects to a URL with only month and ID/type filters. */}
-    <form method="post" action={`${path}/search`} className="search-row enter-late" role="search" aria-label="Filter transactions">
+    <form key={JSON.stringify(filters)} method="post" action={`${path}/search`} className="search-row enter-late" role="search" aria-label="Filter transactions">
       <input type="hidden" name="month" value={range.month} />
+      {/* A first search looks through every month; after that the chosen period stays. */}
+      <input type="hidden" name="period" value={filters.all ? 'all' : filtered ? 'month' : ''} />
       <div className="search-field"><Search size={18} aria-hidden="true" /><label htmlFor="transaction-search" className="sr-only">Search notes</label>
         <Input id="transaction-search" type="search" name="q" defaultValue={filters.q ?? ''} maxLength={100} placeholder="Search notes" autoComplete="off" enterKeyHint="search" /></div>
       <details className="more"><summary>Filter<ChevronDown size={16} aria-hidden="true" /></summary><div className="filter-fields">
@@ -43,20 +48,17 @@ export default async function TransactionsPage(request: WorkspaceParams) {
       <select id="transaction-kind" name="kind" defaultValue={filters.kind ?? ''}><option value="">All types</option>
         {['expense', 'income', 'transfer', 'refund', 'correction'].map(k => <option key={k} value={k}>{k.charAt(0).toUpperCase() + k.slice(1)}</option>)}</select>
       <Button type="submit">Apply</Button>
-      {/* D9: every month and every removed entry, oldest first; the file name holds only today's date. */}
-      <a href={`${path}/export`} download className={buttonVariants({ variant: 'outline' })}><Download size={16} aria-hidden="true" />Export CSV</a>
       </div></details>
-      {filters.q && <Button type="submit" variant="outline" name="clear" value="search">Clear search</Button>}
-      {(filters.account_id || filters.category_id || filters.kind) && <a className="text-link" href={listHref(path, range.month, {})}>Clear filters</a>}
+      {filtered && <Button type="submit" variant="outline" name="clear" value="all">Clear filters</Button>}
+      {filtered && !filters.all && <NavLink className="text-link" href={listHref(path, range.month, { ...filters, all: true })}>All months</NavLink>}
     </form>
-    <section className="panel live-transactions enter-late" aria-label={`Transactions in ${monthLabel(range.month)}`}>
+    <section className="panel live-transactions enter-late" aria-label={filters.all ? 'Transactions in all months' : `Transactions in ${monthLabel(range.month)}`}>
       {transactions.length === 0 ? <EmptyState illustration="transactions"
-        title={paged ? 'No more transactions' : Object.keys(filters).length ? 'No matching transactions' : 'Nothing recorded this month'}
-        description={Object.keys(filters).length ? 'Try other filters, or clear them.' : 'Add a transaction, or choose another month.'} />
+        title={paged ? 'No more transactions' : filtered ? 'No matching transactions' : 'Nothing recorded this month'}
+        description={filtered ? 'Try other filters, or clear them.' : 'Add a transaction, or choose another month.'} />
         : <LedgerList transactions={transactions} accounts={accounts} categories={categories} colors={colors} formProps={formProps} dialogKey={key} />}
-      <div className="ledger-footer"><p>Transfers aren’t income or spending. Removed entries stay in history.</p>
-        <nav className="flex flex-wrap gap-4" aria-label="Transaction pages">{paged && <a className="text-link" href={listHref(path, range.month, filters)}>First page</a>}
-          {transactions.length === 50 && last && <a className="text-link" href={listHref(path, range.month, filters, { date: last.economicDate, createdAt: last.createdAt, id: last.id })}>Next page</a>}</nav></div>
+      {(paged || transactions.length === 50) && <div className="ledger-footer"><nav className="flex flex-wrap gap-4" aria-label="Transaction pages">{paged && <NavLink className="text-link" href={listHref(path, range.month, filters)}>First page</NavLink>}
+          {transactions.length === 50 && last && <NavLink className="text-link" href={listHref(path, range.month, filters, { date: last.economicDate, createdAt: last.createdAt, id: last.id })}>Next page</NavLink>}</nav></div>}
     </section>
   </LiveShell>;
 }

@@ -7,6 +7,8 @@ export async function recheckPrivateAccess(actor: string, workspace: string): Pr
   const session = await verifiedSession();
   if (!session.ok) return session.reason === 'unavailable' ? 'unavailable' : 'changed';
   if (session.user.id !== actor) return 'changed';
+  // The workspace list belongs to the identity alone.
+  if (workspace === '') return 'allowed';
   if (typeof workspace !== 'string' || !validWorkspaceId(workspace)) return 'denied';
   const result = await financeReader(session.client).workspace(workspace);
   return result.ok ? 'allowed' : result.error.kind === 'denied' ? 'denied' : 'unavailable';

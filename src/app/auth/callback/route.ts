@@ -17,8 +17,8 @@ export async function GET(request: NextRequest) {
       if (!error) {
         const { data: { user }, error: identityError } = await supabase.auth.getUser();
         if (!identityError && user?.email_confirmed_at) {
-          // Provisioning errors remain visible separately from Auth success.
-          return NextResponse.redirect(`${config.site}${recovery ? '/auth/reset' : '/auth/ready'}`, { headers: { "Cache-Control": "private, no-store" } });
+          // Home provisions the personal workspace and shows its own error when that fails.
+          return NextResponse.redirect(`${config.site}${recovery ? '/auth/reset' : '/'}`, { headers: { "Cache-Control": "private, no-store" } });
         }
         await supabase.auth.signOut();
       }

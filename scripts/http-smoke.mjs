@@ -19,7 +19,7 @@ const secured = (response, path) => {
   assert.match(h('permissions-policy'),/camera=\(\), microphone=\(\), geolocation=\(\)/,`${path} Permissions-Policy`);
   assert.match(h('strict-transport-security'),/^max-age=\d+; includeSubDomains$/,`${path} HSTS`);
 };
-for (const path of ['/', '/accounts', '/transactions']) {
+for (const path of ['/', '/accounts', '/transactions', '/budgets']) {
   const response = await request(path);
   assert.equal(response.status,307); assert.equal(response.headers.get('location'),'/workspaces'); secured(response,path);
 }
@@ -27,7 +27,8 @@ const login = await request('/sign-in');
 assert.equal(login.status,200); assert.match(login.headers.get('cache-control'),/no-store/); secured(login,'/sign-in');
 const body = await login.text(); assert.match(body,/Continue with Google/);
 assert.match(body,/href="\/forgot-password"/); assert.doesNotMatch(body,/href="\/budgets"/);
-assert.match(body,/<link rel="manifest" href="\/manifest.webmanifest"/); assert.match(body,/<meta name="theme-color" content="#e0f2fe"/);
+assert.match(body,/<link rel="manifest" href="\/manifest.webmanifest"/); assert.match(body,/<meta name="theme-color" content="#e0f2fe" media="\(prefers-color-scheme: light\)"/);
+assert.match(body,/<meta name="theme-color" content="#0b1620" media="\(prefers-color-scheme: dark\)"/); assert.match(body,/<meta name="viewport" content="[^"]*viewport-fit=cover/);
 assert.match(body,/<meta name="(apple-)?mobile-web-app-capable" content="yes"/);
 const manifestResponse = await request('/manifest.webmanifest');
 assert.equal(manifestResponse.status,200); secured(manifestResponse,'/manifest.webmanifest');
@@ -44,18 +45,8 @@ assert.equal(signup.status,200); assert.match(signup.headers.get('cache-control'
 const signupBody = await signup.text();
 assert.match(signupBody,/Create your account/); assert.match(signupBody,/autocomplete="new-password"/i);
 assert.equal(/<button\b[^>]*\sdisabled(?:[=\s>])[^>]*>Continue with Google/.test(body),!config);
-// Production closes the prototype screens: they redirect into the guarded live app.
-for (const path of ['/budgets','/settings']) {
-  const response = await request(path);
-  if (response.status === 307) assert.equal(response.headers.get('location'),'/workspaces');
-  else {
-    const html = await response.text();
-    assert.ok(/NEXT_REDIRECT;replace;\/workspaces;307;|http-equiv="refresh"[^>]*\/workspaces/i.test(html), `${path} must redirect to /workspaces`);
-    assert.doesNotMatch(html,/mock-note|Preview with sample data/);
-  }
-}
-// G5: the goals sample is deleted now that /w/<id>/goals is live.
-assert.equal((await request('/goals')).status,404);
+// The prototype screens are gone, not merely hidden.
+for (const path of ['/goals','/settings']) assert.equal((await request(path)).status,404);
 for (const path of ['/auth/ready','/auth/reset','/workspaces','/w/00000000-0000-4000-8000-000000000000']) {
   const response = await request(path);
   if (response.status === 307) assert.match(response.headers.get('location'),/^\/sign-in/);

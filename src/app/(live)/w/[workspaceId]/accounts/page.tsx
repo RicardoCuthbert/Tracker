@@ -1,7 +1,9 @@
 import { redirect } from 'next/navigation';
 import { EmptyState } from '@/components/brand/empty-state';
 import { formatIDR, shortDate } from '@/lib/prototype';
+import { AddEntry } from '@/features/transactions/add-entry';
 import { FinancialDialog } from '@/features/transactions/forms';
+import { reservationTotals } from '@/features/goals/goal-data';
 import { categoryIcon } from '@/features/transactions/icons';
 import { AccountList } from '@/features/workspaces/account-list';
 import { LiveShell } from '@/features/workspaces/live-shell';
@@ -12,17 +14,17 @@ export default async function AccountsPage(request: WorkspaceParams) {
   if ('view' in result) return result.view;
   // SV2: the shared workspace has no ledger pages to write to; its monitor is the overview.
   if (result.shared) redirect(`/w/${result.shared.w}?month=${result.shared.range.month}`);
-  const { session, workspace, accounts, categories, report, formProps, key } = result.data;
-  return <LiveShell workspace={workspace} email={session.user.email} current="accounts">
+  const { shell, accounts, categories, today, formProps, key } = result.data;
+  return <LiveShell {...shell} current="accounts">
     <div className="page-heading enter">
       <div><h1>Accounts</h1><p>Recorded by hand. Not connected to a bank.</p></div>
-      <div className="heading-actions"><FinancialDialog key={key('account')} {...formProps} operation="account" /></div>
+      <div className="heading-actions"><FinancialDialog key={key('account')} {...formProps} operation="account" />{accounts.some(a => !a.archived) && <AddEntry formProps={formProps} dialogKey={key} />}</div>
     </div>
     <div className="overview-grid enter-late">
       <section className="panel" aria-labelledby="balances-heading">
         <div className="panel-heading"><div><h2 id="balances-heading">Balances</h2>
-          <p className="small muted">{report.asOf ? `As of ${shortDate(report.asOf)}, ${report.asOf.slice(0, 4)}` : 'Recorded balances'}</p></div>
-          {report.closingCash !== null && <div className="text-right"><p className="small muted">All accounts</p><p className="account-total">{formatIDR(report.closingCash)}</p></div>}</div>
+          <p className="small muted">Today, {shortDate(today)}</p></div>
+          {accounts.length > 0 && <div className="text-right"><p className="small muted">Total balance</p><p className="account-total">{formatIDR(reservationTotals(accounts).cash)}</p></div>}</div>
         {accounts.length === 0 ? <EmptyState illustration="wallet" title="Add your first account" description="Start with what it holds today. Opening funds aren’t counted as income." />
           : <AccountList accounts={accounts} formProps={formProps} dialogKey={key} />}
       </section>

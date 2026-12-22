@@ -9,6 +9,8 @@ import { archiveRefusal, archivesAccount, reconcileRefusal, validateFinancialFor
 import { describeHistory } from './history';
 import { missingStarters } from '../workspaces/first-run';
 import { writeFinancialCommand, type SaveState } from './write';
+import { plansToCopy } from '../budgets/trend-data';
+import { monthRange } from '@/lib/supabase/errors';
 
 export async function saveFinancial(_previous: SaveState, form: FormData): Promise<SaveState> {
   const session = await verifiedSession();
@@ -34,15 +36,23 @@ export async function saveFinancial(_previous: SaveState, form: FormData): Promi
       : { status: 'invalid', message: 'The balance couldn’t be checked, so nothing was recorded. Try again.' };
     // shortcut: read-then-write, an entry saved in the same instant can slip past; reconcile is a manual, single-user action.
     const refusal = reconcileRefusal(form.get('account_id'), form.get('expected_balance'), stored.data.accounts);
-    if (refusal) return { status: 'conflict', message: refusal };
+    if (refusal) {
+      // A retry whose first try was saved but never answered also sees a changed balance; let the write return that same result.
+      const saved = await financeReader(session.client).history(input.workspace, 'transaction', String(form.get('id')));
+      if (!saved.ok) return { status: 'uncertain', message: 'We couldn’t confirm the save. Try again; it won’t be recorded twice.' };
+      if (!saved.data.length) return { status: 'conflict', message: refusal };
+    }
   }
   const result = await writeFinancialCommand(session.client, input.command);
   if (result.status === 'saved') revalidatePath(`/w/${input.workspace}`);
   return result;
 }
 
-/** D10: create the suggested categories that don't exist yet, one audited save each; a retry skips what already exists. */
-export async function addStarterCategories(_previous: SaveState, form: FormData): Promise<SaveState> {
+type Snapshot = Extract<Awaited<ReturnType<ReturnType<typeof financeReader>['workspace']>>, { ok: true }>['data'];
+type RecordWrite = { entity: 'category' | 'budget'; p: Record<string, string | boolean> };
+
+/** Several new records from one button, one audited save each. `plan` lists only what is still missing, so a retry never adds twice. */
+async function saveMissing(form: FormData, plan: (stored: Snapshot) => RecordWrite[], done: string): Promise<SaveState> {
   const session = await verifiedSession();
   if (!session.ok) {
     if (session.reason !== 'unavailable') redirect('/sign-in');
@@ -52,14 +62,28 @@ export async function addStarterCategories(_previous: SaveState, form: FormData)
   if (typeof w !== 'string' || !validWorkspaceId(w) || form.get('actor') !== session.user.id) return { status: 'denied', message: 'Your identity changed. Return to your workspaces.' };
   const stored = await financeReader(session.client).workspace(w);
   if (!stored.ok) return stored.error.kind === 'denied' ? { status: 'denied', message: 'You no longer have access to this workspace.' }
-    : { status: 'uncertain', message: 'Your categories couldn’t be checked, so nothing was added. Try again.' };
-  for (const starter of missingStarters(stored.data.categories)) {
-    const result = await writeFinancialCommand(session.client, { name: 'save_financial_record', args: { w, op: crypto.randomUUID(), entity: 'category', expected_version: 0,
-      p: { id: crypto.randomUUID(), name: starter.name, kind: starter.kind, archived: false } } });
+    : { status: 'uncertain', message: 'Your records couldn’t be checked, so nothing was added. Try again.' };
+  for (const { entity, p } of plan(stored.data)) {
+    const result = await writeFinancialCommand(session.client, { name: 'save_financial_record', args: { w, op: crypto.randomUUID(), entity, expected_version: 0,
+      p: { id: crypto.randomUUID(), ...p } } });
     if (result.status !== 'saved') { revalidatePath(`/w/${w}`); return result; }
   }
   revalidatePath(`/w/${w}`);
-  return { status: 'saved', message: 'Categories added.' };
+  return { status: 'saved', message: done };
+}
+
+/** D10: create the suggested categories that don't exist yet. */
+export async function addStarterCategories(_previous: SaveState, form: FormData): Promise<SaveState> {
+  return saveMissing(form, stored => missingStarters(stored.categories).map(s => ({ entity: 'category', p: { name: s.name, kind: s.kind, archived: false } })), 'Categories added');
+}
+
+/** Start a month from the previous month's plans; plans already set this month stay as they are. */
+export async function copyLastPlans(_previous: SaveState, form: FormData): Promise<SaveState> {
+  const month = form.get('month');
+  const range = typeof month === 'string' ? monthRange(month) : null;
+  if (!range) return { status: 'invalid', message: 'Reload this month and try again.' };
+  return saveMissing(form, stored => plansToCopy(stored.budgets, stored.categories, range.month)
+    .map(b => ({ entity: 'budget', p: { category_id: b.categoryId, month: range.start, amount: b.amount } })), 'Budgets copied');
 }
 
 type Read<T> = { ok: true; data: T } | { ok: false; message: string };

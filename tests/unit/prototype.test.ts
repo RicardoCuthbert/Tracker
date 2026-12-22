@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatIDR, parseAmount, jakartaDate, chartNumber, validEntryDate, canRenderPie, percentOf, dayLabel, previousDate } from "../../src/lib/prototype.ts";
+import { formatIDR, parseAmount, jakartaDate, chartNumber, canRenderPie, percentOf, dayLabel, previousDate } from "../../src/lib/prototype.ts";
 
 test("pie displays nonnegative proportions only, with a positive total", () => {
   assert.equal(canRenderPie([2800000, 820000, 0]), true);
@@ -26,13 +26,6 @@ test("accepts Indonesian whole rupiah without rounding", () => {
 
 test("Jakarta day crosses month independently of browser timezone", () => {
   assert.equal(jakartaDate(new Date("2026-10-31T17:30:00Z")), "2026-11-01");
-});
-
-test("invalid calendar dates, future dates and pre-opening entries are rejected", () => {
-  assert.equal(validEntryDate("2026-11-05", "2026-11-05"), true);
-  for (const date of ["2026-02-30", "2026-11-06", "2025-12-31", "", "not-a-date"]) {
-    assert.equal(validEntryDate(date, "2026-11-05"), false);
-  }
 });
 
 test("unsafe chart conversion falls back instead of losing precision", () => {

@@ -48,6 +48,10 @@ and underfunding name real accounts. Signatures and grants are unchanged (23 pub
 reservation; reserve/release caps; shortfall after a later expense; atomic archive release). Apply on hosted before
 deploying the Goals page.
 
+2026-12-22 invitations: migration **010** (`supabase/migrations/2026122200010_cancel_invite.sql`) adds
+`cancel_invite(invitation uuid)`: the shared workspace's owner or the recipient ends a pending invitation; anyone else is
+refused. No table or row changes; 24 public RPCs. Tests: `tests/db/workspaces.test.mjs`. **Not applied on hosted.**
+
 2026-11-07 Auth/workspace change: migration **004** supersedes the allowlist,
 global singleton and literal two-member rules described historically below.
 `ledger.allowed()` now requires a verified Auth identity. A protected Auth trigger

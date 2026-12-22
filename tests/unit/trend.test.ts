@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { budgetSummary, trendMonths, trendRows } from "../../src/features/budgets/trend-data.ts";
+import { budgetSummary, plansToCopy, trendMonths, trendRows } from "../../src/features/budgets/trend-data.ts";
 
 const report = (income: string, grossExpenses: string, refunds: string, netSpending: string) => ({ income, grossExpenses, refunds, netSpending });
 
@@ -29,4 +29,13 @@ test("budget totals cover planned categories only; unbudgeted spending is report
   assert.deepEqual(budgetSummary([line("550000", "500000"), line("15000", "0"), line("70000", null), line("-5", null)]),
     { count: 2, planned: "500000", spent: "565000", remaining: "-65000", unbudgeted: "69995" });
   assert.deepEqual(budgetSummary([line("10", null)]), { count: 0, planned: "0", spent: "0", remaining: "0", unbudgeted: "10" });
+});
+
+test("copying last month's plans skips plans already set, archived and income categories, and other months", () => {
+  const plan = (categoryId: string, month: string, amount = "100") => ({ categoryId, month, amount });
+  const categories = [{ id: "food", kind: "expense" as const, archived: false }, { id: "zero", kind: "expense" as const, archived: false },
+    { id: "set", kind: "expense" as const, archived: false }, { id: "old", kind: "expense" as const, archived: true }];
+  const budgets = [plan("food", "2026-12-01"), plan("zero", "2026-12-01", "0"), plan("set", "2026-12-01"), plan("set", "2027-01-01", "5"), plan("old", "2026-12-01"), plan("food", "2026-11-01", "9")];
+  assert.deepEqual(plansToCopy(budgets, categories, "2027-01"), [plan("food", "2026-12-01"), plan("zero", "2026-12-01", "0")]);
+  assert.deepEqual(plansToCopy(budgets, categories, "2026-10"), []);
 });

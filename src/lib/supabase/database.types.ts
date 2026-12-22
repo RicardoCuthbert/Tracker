@@ -8,6 +8,7 @@ export type Database = {
       accept_invite: { Args: { invitation: string }; Returns: string };
       allocate_goal: { Args: { w: string; op: string; goal: string; account: string; direction: string; amount: string }; Returns: Json };
       archive_goal: { Args: { w: string; op: string; goal: string; expected_version: number; release_reservations: boolean }; Returns: Json };
+      cancel_invite: { Args: { invitation: string }; Returns: string };
       clear_budget: { Args: { w: string; op: string; budget: string; expected_version: number }; Returns: Json };
       create_shared_workspace: { Args: Record<string, never>; Returns: string };
       ensure_personal_workspace: { Args: Record<string, never>; Returns: string };

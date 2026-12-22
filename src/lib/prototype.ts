@@ -17,12 +17,6 @@ export function jakartaDate(now: Date): string {
   return ["year", "month", "day"].map((type) => parts.find((part) => part.type === type)?.value).join("-");
 }
 
-export function validEntryDate(value: string, today: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < "2026-01-01" || value > today) return false;
-  const date = new Date(`${value}T12:00:00Z`);
-  return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
-}
-
 export function chartNumber(value: string): number | null {
   const integer = BigInt(value);
   return integer <= BigInt(Number.MAX_SAFE_INTEGER) && integer >= BigInt(Number.MIN_SAFE_INTEGER) ? Number(integer) : null;

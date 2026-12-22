@@ -1,10 +1,10 @@
-import { ArrowDownLeft, ArrowUpRight, Eye, Wallet } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ChevronDown, Eye, Wallet } from 'lucide-react';
 import { EmptyState } from '@/components/brand/empty-state';
 import { categoryColors, dayLabel, formatIDR, monthLabel, shortDate } from '@/lib/prototype';
-import type { SharedEntry, SharedMember, SharedTotals, SharedView, Workspace } from '@/lib/supabase/finance';
+import type { SharedEntry, SharedMember, SharedTotals, SharedView } from '@/lib/supabase/finance';
 import { CategoryBreakdown } from '@/features/transactions/category-breakdown';
 import { accountIcon, categoryIcon } from '@/features/transactions/icons';
-import { LiveShell } from './live-shell';
+import { LiveShell, type ShellProps } from './live-shell';
 import { MonthNav } from './month-nav';
 
 // English labels for SHARED_VISIBILITY.md's quoted ones (O08 language choice still open).
@@ -16,8 +16,8 @@ const kindLabel = (kind: string) => kind === 'e-wallet' ? 'E-wallet' : kind.char
 const add = (...values: string[]) => values.reduce((sum, v) => sum + BigInt(v), 0n).toString();
 
 function Totals({ totals }: { totals: SharedTotals }) {
-  const rows: [string, string, boolean?][] = [['Income', totals.income], ['Top-up', totals.topUp], ['Spent', totals.grossExpenses],
-    ['Refunds', totals.refunds], ['Net spending', totals.netSpending, true], ['Moved out', totals.moveOut], ['Correction', totals.corrections]];
+  const rows: [string, string, boolean?][] = [['Income', totals.income], ['Top-up', totals.topUp], ['Expenses', totals.grossExpenses],
+    ['Refunds', totals.refunds], ['Spending', totals.netSpending, true], ['Moved out', totals.moveOut], ['Correction', totals.corrections]];
   return <dl className="shared-totals">{rows.filter(([label, value]) => !['Moved out', 'Correction'].includes(label) || value !== '0')
     .map(([label, value, strong]) => <div key={label} className={strong ? 'strong' : undefined}><dt>{label}</dt><dd>{formatIDR(value)}</dd></div>)}</dl>;
 }
@@ -58,7 +58,7 @@ function Member({ member, index }: { member: SharedMember; index: number }) {
             <span className="entry-meta">{kindLabel(a.kind)} · opened {shortDate(a.openingDate)}, {a.openingDate.slice(0, 4)} with {formatIDR(a.openingBalance)}</span></span>
           <span className="account-balance">{a.closingBalance === null ? 'Not available' : formatIDR(a.closingBalance)}</span></li>;
       })}</ul>
-      <Totals totals={member.totals} />
+      <details className="more"><summary>Monthly totals<ChevronDown size={16} aria-hidden="true" /></summary><Totals totals={member.totals} /></details>
       <h3 className="small muted mb-2">This month</h3>
       <Entries entries={member.transactions} />
     </>}
@@ -66,13 +66,13 @@ function Member({ member, index }: { member: SharedMember; index: number }) {
 }
 
 /** Read-only monitor of each active member's visible accounts (SHARED_VISIBILITY SV2–SV9). No write controls. */
-export function SharedOverview({ email, w, range, today, workspace, view }: {
-  email?: string; w: string; range: { month: string }; today: string; workspace: Workspace; view: SharedView;
+export function SharedOverview({ shell, w, range, today, view }: {
+  shell: ShellProps; w: string; range: { month: string }; today: string; view: SharedView;
 }) {
   const c = view.combined;
   const breakdown = c.categories.map((x, i) => ({ id: x.name.toLowerCase(), name: x.name, amount: x.amount, color: categoryColors[i % categoryColors.length] }));
   const hasSpending = c.grossExpenses !== '0' || c.refunds !== '0';
-  return <LiveShell workspace={workspace} email={email} current="overview" month={range.month}>
+  return <LiveShell {...shell} current="overview">
     <div className="page-heading enter">
       <div><p className="eyebrow">Shared · view only</p><h1>{monthLabel(range.month)}</h1></div>
       <div className="heading-actions"><MonthNav month={range.month} current={today.slice(0, 7)} path={`/w/${w}`} /></div>
@@ -87,13 +87,13 @@ export function SharedOverview({ email, w, range, today, workspace, view }: {
               <p className="small">{view.asOf ? `${scope}, as of ${shortDate(view.asOf)}, ${view.asOf.slice(0, 4)}` : 'Shown once the month has started'}</p></div></div>
           <div><p className="summary-label"><ArrowDownLeft size={16} aria-hidden="true" />Money in</p><p className="stat-amount in">{formatIDR(add(c.income, c.topUp))}</p>
             <p className="small muted">Income {formatIDR(c.income)} · Top-up {formatIDR(c.topUp)}</p></div>
-          <div><p className="summary-label"><ArrowUpRight size={16} aria-hidden="true" />Net spending</p><p className="stat-amount">{formatIDR(c.netSpending)}</p>
-            <p className="small muted">{c.refunds === '0' ? 'Expenses this month' : `${formatIDR(c.grossExpenses)} spent, ${formatIDR(c.refunds)} refunded`}</p></div>
+          <div><p className="summary-label"><ArrowUpRight size={16} aria-hidden="true" />Spending</p><p className="stat-amount">{formatIDR(c.netSpending)}</p>
+            <p className="small muted">{c.refunds === '0' ? 'Recorded this month' : `${formatIDR(c.grossExpenses)} spent, ${formatIDR(c.refunds)} refunded`}</p></div>
         </section>
         {(c.moveOut !== '0' || c.corrections !== '0') && <p className="insight-line">Not income or spending:{c.moveOut !== '0' && <> Moved out <strong>{formatIDR(c.moveOut)}</strong></>}
           {c.corrections !== '0' && <> · Correction <strong>{formatIDR(c.corrections)}</strong></>}</p>}
         <section className="panel" aria-labelledby="shared-categories-heading">
-          <div className="panel-heading"><div><h2 id="shared-categories-heading">Where the money went</h2><p className="small muted">Net spending by category, both of you</p></div></div>
+          <div className="panel-heading"><div><h2 id="shared-categories-heading">Where the money went</h2><p className="small muted">By category, both of you, after refunds</p></div></div>
           {breakdown.length === 0 ? <EmptyState illustration="pencil" title={hasSpending ? 'Spending and refunds balance out' : 'No spending to show'}
             description={hasSpending ? 'Refunds covered every expense this month.' : 'Spending from visible accounts shows here.'} />
             : <CategoryBreakdown data={breakdown} total={c.netSpending} />}

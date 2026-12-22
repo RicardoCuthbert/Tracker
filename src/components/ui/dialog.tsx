@@ -9,12 +9,12 @@ import { Button } from "@/components/ui/button"
 import { PortalContainer, PortalConcealed } from './portal-container'
 
 function Dialog({
-  modal = true,
   onOpenChange,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
   const concealed = React.useContext(PortalConcealed)
-  return <DialogPrimitive.Root data-slot="dialog" modal={modal && !concealed} onOpenChange={open => { if (!concealed) onOpenChange?.(open) }} {...props} />
+  // Stay modal while concealed: switching modes remounts the content and drops the draft. The privacy curtain sits outside this tree and stays usable.
+  return <DialogPrimitive.Root data-slot="dialog" onOpenChange={open => { if (!concealed) onOpenChange?.(open) }} {...props} />
 }
 
 function DialogTrigger({

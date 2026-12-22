@@ -1,79 +1,31 @@
 'use client';
 
-import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useActionState, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { Archive, CalendarDays, ChevronDown, History, Plus, Scale, Split, Trash2, Undo2, X, type LucideIcon } from 'lucide-react';
+import { Archive, CalendarDays, ChevronDown, Plus, Scale, Split, Trash2, Undo2, X, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import type { Account, Budget, Category, Goal, Transaction } from '@/lib/supabase/finance';
+import type { Account, Category, Transaction } from '@/lib/supabase/finance';
 import { dayLabel, formatIDR, monthLabel, parseAmount, previousDate } from '@/lib/prototype';
-import { readRefundable, readTransactionHistory, saveFinancial } from './actions';
-import type { describeHistory } from './history';
+import { readRefundable, saveFinancial } from './actions';
 import type { SaveState } from './write';
+import { announce, capital, describe, submitLabel, titleFor, type GoalProps, type Operation, type Plan } from './form-text';
+import { RecordHistory } from './record-history';
+import { openSheet } from './sheet-history';
 import { amountCaret, editAmountInput, formatAmountInput, normalizeAmountInput } from './amount-input';
-import { archiveRefusal, maxSplitParts } from './validation';
+import { archiveRefusal, maxSplitParts, validateFinancialForm } from './validation';
 import { accountIcon, accountKindIcons, categoryIcon } from './icons';
 
-type Props = { workspace: string; workspaceName?: string; actor: string; today: string; accounts: Account[]; categories: Category[]; colors?: Record<string, string> };
-type Operation = 'account' | 'category' | 'transaction' | 'void' | 'budget' | 'clear_budget' | 'refund' | 'reconcile' | 'goal' | 'allocate' | 'archive_goal';
-/** M08: a goal record plus, for allocate, which way the money goes. */
-type GoalProps = { goal?: Goal; direction?: 'reserve' | 'release' };
-/** C1: one category's plan for one month (YYYY-MM-01); `budget` is absent while unset. */
-type Plan = { category: Category; month: string; budget?: Budget };
+type Props = { workspace: string; workspaceName?: string; actor: string; today: string; accounts: Account[]; categories: Category[]; colors?: Record<string, string>;
+  /** Where a new entry starts: the account in view or used last, and the last day of a past month in view. */
+  defaultAccount?: string; defaultDate?: string };
 type CategoryCreation = { categoryKind?: 'income' | 'expense'; onCategoryCreated?: (id: string) => void; disabled?: boolean };
 type Option = { id: string; name: string; disabled?: boolean; icon?: LucideIcon; color?: string };
 
-const capital = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 const reasons = ['Entered by mistake', 'Duplicate', 'Cancelled'];
-
-function titleFor(operation: Operation, categoryKind?: string, transaction?: Transaction, editing?: boolean, plan?: Plan, goal?: GoalProps) {
-  if (operation === 'goal') return goal?.goal ? 'Edit goal' : 'Add goal';
-  if (operation === 'allocate') return goal?.direction === 'release' ? `Release from ${goal.goal?.name}` : `Set aside for ${goal?.goal?.name}`;
-  if (operation === 'archive_goal') return 'Archive this goal?';
-  if (operation === 'budget') return `${plan?.budget ? 'Edit plan' : 'Plan'} for ${plan?.category.name}`;
-  if (operation === 'clear_budget') return 'Clear this plan?';
-  if (operation === 'refund') return 'Record a refund';
-  if (operation === 'reconcile') return 'Reconcile balance';
-  if (operation === 'account') return editing ? 'Edit account' : 'Add account';
-  if (operation === 'category') return editing ? 'Edit category' : categoryKind ? `New ${categoryKind} category` : 'Add category';
-  if (operation === 'void') return 'Remove this transaction?';
-  return transaction ? 'Edit transaction' : 'Add transaction';
-}
-
-// Called only after the server confirmed persistence (status "saved").
-function announce(operation: Operation, data: FormData, editing: boolean, again: () => void, before?: Account | Category | Goal) {
-  const amount = parseAmount(normalizeAmountInput(String(data.get('amount') ?? '')));
-  const record = operation === 'account' ? 'Account' : 'Category';
-  const archived = data.get('archived') === 'true';
-  const visible = data.get('visible_to_partner');
-  const plan = normalizeAmountInput(String(data.get('amount') ?? ''));
-  if (operation === 'budget' || operation === 'clear_budget') {
-    toast.success(operation === 'budget' ? (editing ? 'Plan updated' : 'Plan saved') : 'Plan cleared',
-      { description: operation === 'budget' ? formatIDR(plan) : 'The category is unset again, not Rp0.' });
-    return;
-  }
-  if (operation === 'goal') { toast.success(!before ? 'Goal added' : archived !== before.archived ? 'Goal restored' : 'Goal updated'); return; }
-  if (operation === 'allocate') { toast.success(data.get('direction') === 'release' ? 'Released' : 'Set aside', { description: `${formatIDR(amount ?? '0')}. Not spending; no money moved.` }); return; }
-  if (operation === 'archive_goal') { toast.success('Goal archived', { description: 'Its reservations were released. History stays.' }); return; }
-  if (operation === 'refund') { toast.success('Refund saved', { description: `${formatIDR(amount ?? '0')} lowers net spending. It isn’t income.` }); return; }
-  if (operation === 'reconcile') {
-    const difference = BigInt(normalizeAmountInput(String(data.get('actual_balance')))) - BigInt(String(data.get('expected_balance')));
-    toast.success('Balance reconciled', { description: `Correction ${difference > 0n ? '+' : ''}${formatIDR(difference.toString())}. Not income or spending.` });
-    return;
-  }
-  const title = operation === 'void' ? 'Transaction removed'
-    : operation === 'account' || operation === 'category' ? (!before ? `${record} added` : archived !== before.archived ? `${record} ${archived ? 'archived' : 'restored'}`
-      : 'visible' in before && visible !== null && String(before.visible) !== visible ? (visible === 'true' ? 'Your partner can see this account' : 'This account is private again')
-      : `${record} updated`)
-    : editing ? 'Transaction updated' : `${capital(String(data.get('kind') || 'expense'))} saved`;
-  toast.success(title, {
-    description: operation === 'transaction' && amount ? formatIDR(amount) : operation === 'void' ? 'It stays in your history.' : undefined,
-    action: operation === 'transaction' && !editing ? { label: 'Add another', onClick: again } : undefined,
-  });
-}
 
 export function FinancialDialog(props: Props & CategoryCreation & GoalProps & {
   operation: Operation; transaction?: Transaction; account?: Account; category?: Category; plan?: Plan; label?: string; className?: string; children?: ReactNode;
@@ -81,28 +33,37 @@ export function FinancialDialog(props: Props & CategoryCreation & GoalProps & {
   const [open, setOpen] = useState(false);
   const [locked, setLocked] = useState(false);
   const [mode, setMode] = useState<Operation>(props.operation);
+  // Back on a form with something typed asks first; `leaving` shows that question, a second Back answers yes.
+  const dirty = useRef(false);
+  const [leaving, setLeaving] = useState(false);
   const operation = open ? mode : props.operation;
   const title = titleFor(operation, props.categoryKind, props.transaction, !!(props.account ?? props.category), props.plan, props);
-  const close = () => { setOpen(false); setMode(props.operation); };
+  const close = () => { setOpen(false); setMode(props.operation); setLeaving(false); dirty.current = false; };
+  // Remove, refund and the like are a step inside this dialog: Back and Cancel return to where they started.
+  const step = (next: Operation) => { setMode(next); setLeaving(false); dirty.current = false; };
+  const stepBack = mode === props.operation ? undefined : () => step(props.operation);
+  const back = useEffectEvent(() => { if (locked) return false; if (stepBack) { stepBack(); return false; }
+    if (dirty.current && !leaving) { setLeaving(true); return false; } close(); return true; });
+  useEffect(() => open ? openSheet(() => back()) : undefined, [open]);
   const primary = props.operation === 'transaction' && !props.transaction;
   // C3/C5: a refund against this expense, or a reconcile of this account, opens in the same dialog.
   const alternate = operation === 'transaction' && props.transaction?.kind === 'expense' ? { mode: 'refund' as const, label: 'Record refund', icon: Undo2 }
-    : operation === 'account' && props.account && !props.account.archived ? { mode: 'reconcile' as const, label: 'Reconcile', icon: Scale } : undefined;
+    : operation === 'account' && props.account && !props.account.archived ? { mode: 'reconcile' as const, label: 'Correct balance', icon: Scale } : undefined;
   return <Dialog open={open} onOpenChange={value => { if (locked) return; if (value) { toast.dismiss(); setOpen(true); } else close(); }}>
     <DialogTrigger asChild>{props.children
       ? <button type="button" className={props.className ?? 'ledger-row'} aria-label={props.label}>{props.children}</button>
       : <Button type="button" disabled={props.disabled} className={props.className} variant={primary ? 'default' : 'outline'}>
-        {props.operation !== 'void' && props.operation !== 'allocate' && !props.plan?.budget && <Plus size={16} aria-hidden="true" />}{props.label ?? title}</Button>}
+        {props.operation !== 'void' && props.operation !== 'allocate' && !props.plan?.budget && <Plus size={16} aria-hidden="true" />}<span>{props.label ?? title}</span></Button>}
     </DialogTrigger>
-    {open && <FinancialEditor key={operation} {...props} operation={operation} title={title} setLocked={setLocked} close={close} reopen={() => setOpen(true)}
-      onRemove={props.transaction && operation === 'transaction' ? () => setMode('void') : props.plan?.budget && operation === 'budget' ? () => setMode('clear_budget')
-        : props.goal && !props.goal.archived && operation === 'goal' ? () => setMode('archive_goal') : undefined}
-      onAlternate={alternate && { ...alternate, open: () => setMode(alternate.mode) }} />}
+    {open && <FinancialEditor key={operation} {...props} operation={operation} title={title} setLocked={setLocked} close={close} stepBack={stepBack} leaving={leaving} stay={() => setLeaving(false)} markDirty={() => { dirty.current = true; }} reopen={() => setOpen(true)}
+      onRemove={props.transaction && !props.transaction.voided && (operation === 'transaction' || operation === 'view') ? () => step('void') : props.plan?.budget && operation === 'budget' ? () => step('clear_budget')
+        : props.goal && !props.goal.archived && operation === 'goal' ? () => step('archive_goal') : undefined}
+      onAlternate={alternate && { ...alternate, open: () => step(alternate.mode) }} />}
   </Dialog>;
 }
 
-function FinancialEditor({ workspace, workspaceName, actor, today, accounts, categories, colors, operation, transaction: initialTransaction, account, category, plan, goal, direction, title, setLocked, close, reopen, onRemove, onAlternate, categoryKind, onCategoryCreated }: Props & CategoryCreation & GoalProps & {
-  operation: Operation; transaction?: Transaction; account?: Account; category?: Category; plan?: Plan; title: string; setLocked: (value: boolean) => void; close: () => void; reopen: () => void; onRemove?: () => void;
+function FinancialEditor({ workspace, workspaceName, actor, today, accounts, categories, colors, operation, transaction: initialTransaction, account, category, plan, goal, direction, title, setLocked, close, stepBack, leaving, stay, markDirty, defaultAccount, defaultDate, reopen, onRemove, onAlternate, categoryKind, onCategoryCreated }: Props & CategoryCreation & GoalProps & {
+  operation: Operation; transaction?: Transaction; account?: Account; category?: Category; plan?: Plan; title: string; setLocked: (value: boolean) => void; close: () => void; stepBack?: () => void; leaving: boolean; stay: () => void; markDirty: () => void; reopen: () => void; onRemove?: () => void;
   onAlternate?: { label: string; icon: LucideIcon; open: () => void };
 }) {
   const prefix = useId();
@@ -115,11 +76,15 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
     parts: Array.from({ length: maxSplitParts }, () => crypto.randomUUID()) }));
   // 0 = one account; 2–5 = income split into that many parts (SV10).
   const [splitRows, setSplitRows] = useState(0);
+  const active = accounts.filter(a => !a.archived);
+  const only = (options: { id: string }[]) => options.length === 1 ? options[0].id : '';
+  // With two accounts a transfer has one possible destination; a single income category is the only choice.
+  const destination = (from: string) => only(active.filter(a => a.id !== from));
   const [draft, setDraft] = useState<Record<string, string>>(() => ({
     name: record?.name ?? goal?.name ?? '', target_amount: goal?.target ?? '', deadline: goal?.deadline ?? '', direction: direction ?? 'reserve', kind: record?.kind ?? (operation === 'account' ? 'cash' : operation === 'category' ? categoryKind ?? 'expense' : t?.kind ?? 'expense'),
     opening_balance: account?.openingBalance ?? '0', opening_date: account?.openingDate ?? today, visible: String(account?.visible ?? false),
     archived: String(record?.archived ?? goal?.archived ?? false),
-    amount: fresh || operation === 'allocate' ? '' : t?.amount ?? plan?.budget?.amount ?? '', economic_date: fresh ? today : t?.economicDate ?? today, actual_balance: '', account_id: t?.accountId ?? (operation === 'allocate' && direction === 'release' ? goal?.pools[0]?.accountId : undefined) ?? accounts.find(a => !a.archived)?.id ?? '',
+    amount: fresh || operation === 'allocate' ? '' : t?.amount ?? plan?.budget?.amount ?? '', economic_date: fresh ? today : t?.economicDate ?? (operation === 'transaction' ? defaultDate : undefined) ?? today, actual_balance: '', account_id: t?.accountId ?? (operation === 'allocate' && direction === 'release' ? goal?.pools[0]?.accountId : undefined) ?? (operation === 'transaction' ? defaultAccount : undefined) ?? active[0]?.id ?? '',
     destination_account_id: t?.destinationAccountId ?? '', category_id: t?.categoryId ?? '', description: fresh ? '' : t?.description ?? '', reason: '',
   }));
   // C3: what is left to refund, read fresh; the server enforces the same cap at save.
@@ -140,7 +105,13 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
   }, [draft]);
   const frozen = useRef<FormData | null>(null);
   const [state, action, pending] = useActionState(async (previous: SaveState, data: FormData): Promise<SaveState> => {
-    const command = previous.status === 'uncertain' && frozen.current ? frozen.current : data;
+    const retrying = previous.status === 'uncertain' && !!frozen.current;
+    if (!navigator.onLine) return retrying ? { ...previous, message: 'You’re still offline, and the last try may have been saved. Keep this open and try again once you’re connected; it won’t be recorded twice.' }
+      : { status: 'invalid', message: 'You’re offline, so nothing was sent. Your entry is still here; save again once you’re connected.' };
+    // The same rules as the server, checked here first so a missing amount answers at once.
+    const local = retrying ? null : validateFinancialForm(data, today);
+    if (local && !local.ok && !local.errors.economic_date && !local.errors.opening_date) return { status: 'invalid', message: local.message, errors: local.errors };
+    const command = retrying ? frozen.current! : data;
     frozen.current = command;
     setLocked(true);
     let result: SaveState;
@@ -155,6 +126,12 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
     }
     return result;
   }, { status: 'idle', message: '' });
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!state.errors) return;
+    const wrong = form.current?.querySelector('.field-error')?.parentElement?.querySelector<HTMLElement>('input:not([type=hidden]):not(:disabled), button:not(:disabled)');
+    wrong?.focus({ preventScroll: true }); wrong?.scrollIntoView({ block: 'center' });
+  }, [state]);
   const disabled = pending || state.status === 'uncertain';
   const locked = disabled || state.status === 'conflict';
   useEffect(() => {
@@ -171,11 +148,15 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
       document.removeEventListener('click', navigate, true); document.removeEventListener('submit', navigate, true);
     };
   }, [disabled]);
-  const update = (key: string, value: string) => setDraft(current => ({ ...current, [key]: value,
-    ...(key === 'kind' && operation === 'transaction' ? { category_id: '' } : {}) }));
+  const update = (key: string, value: string) => { markDirty(); setDraft(current => ({ ...current, [key]: value,
+    ...(key === 'kind' && operation === 'transaction' ? { category_id: value === 'income' ? only(categories.filter(c => c.kind === 'income' && !c.archived)) : '',
+      destination_account_id: value === 'transfer' ? destination(current.account_id) : '' } : {}),
+    // Choosing the destination as the source frees the destination again.
+    ...(key === 'account_id' && value === current.destination_account_id ? { destination_account_id: destination(value) } : {}) })); };
   const error = (key: string) => state.errors?.[key] && <p id={`${prefix}-${key}-error`} className="field-error">{state.errors[key]}</p>;
   const described = (key: string, hint?: boolean) => [hint && `${prefix}-${key}-hint`, state.errors?.[key] && `${prefix}-${key}-error`].filter(Boolean).join(' ') || undefined;
   const isAmount = (key: string) => key === 'amount' || key === 'opening_balance' || key === 'target_amount' || key === 'actual_balance' || key.startsWith('split_amount_');
+  const signed = (key: string) => key === 'opening_balance' || key === 'actual_balance';
   const field = (key: string, label: string, { type = 'text', hint, className }: { type?: string; hint?: string; className?: string } = {}) => <div className={`grid gap-2 ${className ?? ''}`} key={key}>
     <Label htmlFor={`${prefix}-${key}`}>{label}</Label>
     <Input id={`${prefix}-${key}`} name={key} type={type} value={isAmount(key) ? formatAmountInput(draft[key] ?? '') : draft[key] ?? ''} onChange={e => {
@@ -188,8 +169,11 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
       update(key, raw);
     }} autoFocus={key === 'amount' || key === 'actual_balance'} className={key === 'amount' || key === 'actual_balance' ? 'amount-hero' : isAmount(key) ? 'tabular' : undefined}
       max={type === 'date' && key !== 'deadline' ? today : undefined} maxLength={key === 'description' || key === 'reason' ? 2000 : key === 'name' ? 100 : undefined}
-      inputMode={key === 'amount' ? 'numeric' : undefined} placeholder={key === 'amount' ? 'Rp0' : undefined} autoComplete="off"
+      inputMode={isAmount(key) ? 'numeric' : undefined} placeholder={key === 'amount' ? 'Rp0' : undefined} autoComplete="off"
       aria-invalid={!!state.errors?.[key]} aria-describedby={described(key, !!hint)} />
+    {/* Phone number pads have no minus key. */}
+    {signed(key) && <Button type="button" variant="outline" size="sm" className="justify-self-start" aria-pressed={(draft[key] ?? '').startsWith('-')}
+      onClick={() => { const raw = normalizeAmountInput(draft[key] ?? ''); update(key, raw.startsWith('-') ? raw.slice(1) : raw === '0' ? '-' : `-${raw}`); }}>{(draft[key] ?? '').startsWith('-') ? 'Make it positive' : 'Make it negative'}</Button>}
     {hint && <p id={`${prefix}-${key}-hint`} className="form-hint">{hint}</p>}
     {error(key)}
   </div>;
@@ -226,8 +210,8 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
   const visibility = () => <div className="grid gap-2" key="visible">
     <label className="visibility-toggle"><input type="checkbox" role="switch" checked={draft.visible === 'true'}
       onChange={e => update('visible', String(e.currentTarget.checked))} aria-describedby={`${prefix}-visible-hint`} />Show to partner</label>
-    <p id={`${prefix}-visible-hint`} className="form-hint">Your partner then sees this account’s name, type, opening and current balance, and every transaction in it:
-      amount, date, category and notes. Money moved in from a private account shows only as a top-up. Turning this off hides the account’s whole history again. Your other accounts stay private.</p>
+    {/* SV1: what gets shown is spelled out as soon as it is switched on, before saving. */}
+    <p id={`${prefix}-visible-hint`} role="status" className="form-hint">{draft.visible === 'true' ? 'Your partner sees its name, type, opening and current balance, and every transaction: amount, date, category and notes. Money from your private accounts shows only as a top-up. Turn it off to hide all of it again.' : 'Only you see this account.'}</p>
     {error('visible_to_partner')}
   </div>;
   // C9/D5: archived records leave pickers but stay in history; an account must hold exactly Rp0 (also checked on the server).
@@ -236,12 +220,11 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
     <label className="visibility-toggle"><input type="checkbox" role="switch" checked={draft.archived === 'true'} disabled={!!blocked && draft.archived !== 'true'}
       onChange={e => update('archived', String(e.currentTarget.checked))} aria-describedby={`${prefix}-archived-hint`} />Archive this {operation}</label>
     <p id={`${prefix}-archived-hint`} className="form-hint">{blocked ?? (operation === 'account'
-      ? 'It leaves the account pickers but keeps its history and still counts in closing cash. You can restore it any time.'
+      ? 'It leaves the account pickers but keeps its history and still counts in your total balance. You can restore it any time.'
       : operation === 'goal' ? 'Turn this off to restore it. Restoring doesn’t set money aside again.'
       : 'It leaves the category pickers but keeps its history and report rows. You can restore it any time.')}</p>
     {error('archived')}
   </div>;
-  const active = accounts.filter(a => !a.archived);
   const splitting = operation === 'transaction' && !t && draft.kind === 'income' && splitRows >= 2;
   const rows = Array.from({ length: splitting ? splitRows : 0 }, (_, i) => i);
   const startSplit = () => { setSplitRows(2); setDraft(current => ({ ...current, split_account_0: current.account_id, split_amount_0: '', split_amount_1: '',
@@ -274,8 +257,17 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
   const actual = operation === 'reconcile' ? (() => { const v = normalizeAmountInput(draft.actual_balance); return /^-?(0|[1-9][0-9]*)$/.test(v) ? BigInt(v) : null; })() : null;
   const difference = actual !== null && account ? actual - BigInt(account.balance) : null;
   const blocked = operation === 'refund' ? !room?.ok || room.data.remaining === '0' : operation === 'reconcile' ? !difference : false;
-  const body = state.status === 'denied' ? <div role="alert" className="grid gap-4"><p>{state.message}</p><a href="/workspaces" className="text-link">Back to your workspaces</a></div>
-    : <form action={action} className="grid gap-5" noValidate>
+  const summary = t && (() => {
+    const Icon = categoryIcon(categoryName(t.categoryId), t.kind);
+    return <div className="void-summary"><span className="entry-icon"><Icon size={18} aria-hidden="true" /></span>
+      <span className="entry-main"><span className="entry-title">{t.description || categoryName(t.categoryId) || capital(t.kind)}</span><span className="entry-meta">{dayLabel(t.economicDate)} · {capital(t.kind)}</span></span>
+      <span className="entry-amount">{formatIDR(t.amount)}</span></div>;
+  })();
+  const body = operation === 'view' && t ? <div className="grid gap-5">{summary}<RecordHistory workspace={workspace} item={t.id} />
+    {onRemove && <div className="form-more"><Button type="button" variant="ghost" className="remove-link" onClick={onRemove}><Trash2 size={16} aria-hidden="true" />Remove this transaction</Button></div>}
+    <div className="live-form-actions"><Button type="button" variant="outline" onClick={close}>Close</Button></div></div>
+    : state.status === 'denied' ? <div role="alert" className="grid gap-4"><p>{state.message}</p><a href="/workspaces" className="text-link">Back to your workspaces</a></div>
+    : <form ref={form} action={action} className="grid gap-5" noValidate>
     <input type="hidden" name="workspace" value={workspace} /><input type="hidden" name="actor" value={actor} />
     <input type="hidden" name="operation" value={splitting ? 'split_income' : operation} /><input type="hidden" name="op" value={keys.op} />
     <input type="hidden" name="id" value={keys.id} /><input type="hidden" name="version" value={t?.version ?? record?.version ?? plan?.budget?.version ?? goal?.version ?? 0} />
@@ -321,9 +313,9 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
         {field('description', 'Notes (optional)')}
       </>}
       {operation === 'budget' && plan && <><input type="hidden" name="category_id" value={plan.category.id} /><input type="hidden" name="month" value={plan.month} />
-        {field('amount', 'Monthly plan', { className: 'amount-field', hint: 'Rp0 is a real plan. To have no plan, clear it instead.' })}
+        {field('amount', 'Monthly budget', { className: 'amount-field', hint: 'Rp0 means you plan to spend nothing.' })}
         {error('month')}{error('category_id')}</>}
-      {operation === 'clear_budget' && plan?.budget && <p>{plan.category.name} goes back to no plan for {monthLabel(plan.month.slice(0, 7))}. It was {formatIDR(plan.budget.amount)}. Its spending stays.</p>}
+      {operation === 'clear_budget' && plan?.budget && <p>{plan.category.name} goes back to no budget for {monthLabel(plan.month.slice(0, 7))}. It was {formatIDR(plan.budget.amount)}. Its spending stays.</p>}
       {operation === 'goal' && <>{field('name', 'Goal name')}
         {field('target_amount', 'Target', { hint: 'Progress is what you set aside in your accounts. It can go over the target.' })}
         {field('deadline', 'Deadline (optional)', { type: 'date', hint: 'Nothing happens when it passes; no money moves.' })}
@@ -337,7 +329,6 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
           {field('amount', draft.direction === 'release' ? 'Amount to release' : 'Amount to set aside', { className: 'amount-field' })}
           {chips('account_id', draft.direction === 'release' ? 'From account' : 'In account', options,
             !options.length ? <p role="status" className="form-hint">{draft.direction === 'release' ? 'Nothing is set aside for this goal.' : 'Add an active account first.'}</p> : null)}
-          <p className="form-hint">The money stays in the account and still counts in its balance. It isn’t spending and no transaction is recorded.</p>
           {error('goal')}{error('direction')}</>;
       })()}
       {operation === 'archive_goal' && goal && <p>{goal.name} leaves your active goals. {BigInt(goal.reserved) > 0n
@@ -358,12 +349,7 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
         <p role="status" className="form-hint tabular">{difference === null ? 'Enter the real balance to see the difference.' : difference === 0n ? 'It matches the recorded balance. Nothing to record.'
           : `Difference ${difference > 0n ? '+' : ''}${formatIDR(difference.toString())}. Recorded as a correction dated today, so the balance becomes ${formatIDR(actual!.toString())}.`}</p>
         {field('reason', 'Reason', { hint: 'For example: bank fee, interest, or a missed entry.' })}{error('version')}</>}
-      {operation === 'void' && t && <>{(() => {
-        const Icon = categoryIcon(categoryName(t.categoryId), t.kind);
-        return <div className="void-summary"><span className="entry-icon"><Icon size={18} aria-hidden="true" /></span>
-          <span className="entry-main"><span className="entry-title">{t.description || categoryName(t.categoryId) || capital(t.kind)}</span><span className="entry-meta">{dayLabel(t.economicDate)} · {capital(t.kind)}</span></span>
-          <span className="entry-amount">{formatIDR(t.amount)}</span></div>;
-      })()}
+      {operation === 'void' && t && <>{summary}
         <div className="chip-field" role="group" aria-label="Common reasons"><div className="chips">{reasons.map(reason => <button key={reason} type="button" className="chip" aria-pressed={draft.reason === reason} onClick={() => update('reason', reason)}>{reason}</button>)}</div></div>
         {field('reason', 'Reason')}</>}
     </fieldset>
@@ -374,48 +360,18 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
       {account && <fieldset disabled={locked} className="min-w-0">{archive(archiveRefusal(account.id, [account]))}</fieldset>}
       {t && <RecordHistory workspace={workspace} item={t.id} />}</div></details>}
     {onRemove && !locked && <div className="form-more">
-      <Button type="button" variant="ghost" className="remove-link" onClick={onRemove}>{operation === 'goal' ? <Archive size={16} aria-hidden="true" /> : <Trash2 size={16} aria-hidden="true" />}{operation === 'budget' ? 'Clear plan' : operation === 'goal' ? 'Archive goal' : 'Remove this transaction'}</Button></div>}
-    <p role={state.status === 'idle' ? 'status' : 'alert'} aria-live="polite" className="form-status">{state.message}</p>
-    <div className="live-form-actions">{state.status === 'conflict' ? <a className="text-link" href={window.location.href}>Reload and compare</a>
-      : <Button disabled={pending || (splitting && !splitReady) || (blocked && state.status !== 'uncertain')} type="submit" variant={operation === 'void' || operation === 'clear_budget' || operation === 'archive_goal' ? 'destructive' : 'default'}>{pending ? 'Saving…' : state.status === 'uncertain' ? 'Try saving again' : operation === 'void' ? 'Remove transaction' : operation === 'clear_budget' ? 'Clear plan' : operation === 'archive_goal' ? 'Archive goal' : operation === 'allocate' ? (draft.direction === 'release' ? 'Release' : 'Set aside') : operation === 'refund' ? 'Save refund' : operation === 'reconcile' ? 'Record correction' : 'Save'}</Button>}
-      {!disabled && <Button type="button" variant="outline" onClick={close}>Cancel</Button>}</div>
+      <Button type="button" variant="ghost" className="remove-link" onClick={onRemove}>{operation === 'goal' ? <Archive size={16} aria-hidden="true" /> : <Trash2 size={16} aria-hidden="true" />}{operation === 'budget' ? 'Clear budget' : operation === 'goal' ? 'Archive goal' : 'Remove this transaction'}</Button></div>}
+    <div className="live-form-actions"><p role={state.status === 'idle' ? 'status' : 'alert'} aria-live="polite" className="form-status">{leaving && !disabled ? 'Leave without saving? What you typed will be lost.' : state.message}</p>{leaving && !disabled ? <>
+      {/* Own keys: reusing the Save button's element would let this click submit the form. */}
+      <Button key="stay" type="button" onClick={stay}>Keep editing</Button><Button key="discard" type="button" variant="outline" onClick={close}>Discard</Button></>
+      : <>{state.status === 'conflict' ? <a className="text-link" href={window.location.href}>Reload and compare</a>
+      : <Button disabled={pending || (splitting && !splitReady) || (blocked && state.status !== 'uncertain')} type="submit" variant={operation === 'void' || operation === 'clear_budget' || operation === 'archive_goal' ? 'destructive' : 'default'}>{pending ? 'Saving…' : state.status === 'uncertain' ? 'Try saving again' : submitLabel(operation, draft.direction)}</Button>}
+      {!disabled && <Button type="button" variant="outline" onClick={stepBack ?? close}>{stepBack ? 'Back' : 'Cancel'}</Button>}</>}</div>
   </form>;
-  const where = workspaceName ?? 'this workspace';
-  return <DialogContent showCloseButton={!disabled} className="transaction-dialog live-financial-dialog max-md:translate-x-0 max-md:translate-y-0">
+  // A tap outside is too easy to do by accident; Cancel, X, Esc and Back close the form.
+  return <DialogContent showCloseButton={!disabled} onPointerDownOutside={e => e.preventDefault()} className="transaction-dialog live-financial-dialog max-md:translate-x-0 max-md:translate-y-0">
     <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>
-      {operation === 'void' ? 'It stops counting toward balances and reports, and stays in your history. A transfer is undone on both accounts. Remove any refunds for it first.'
-        : operation === 'account' ? (account ? 'Rename it, change its type, partner visibility or archive it.' : `Add a place where money lives in ${where}.`)
-        : operation === 'category' ? (category ? `A ${category.kind} category. Renaming keeps its history.` : `Group spending or income in ${where}.`)
-        : operation === 'budget' ? `${monthLabel((plan?.month ?? '').slice(0, 7))}. Remaining is this plan minus net spending, not guaranteed cash.`
-        : operation === 'clear_budget' ? 'Unset is different from a Rp0 plan.'
-        : operation === 'refund' ? 'Money back for this expense. It lowers net spending in the month you get it and isn’t income.'
-        : operation === 'reconcile' ? 'Match the recorded balance to your bank. The difference is a correction, not income or spending.'
-        : operation === 'goal' ? 'A target to set money aside for. Setting aside earmarks money in an account; it isn’t spending.'
-        : operation === 'allocate' ? (draft.direction === 'release' ? 'Make money set aside for this goal free again.' : 'Earmark money already in an account for this goal.')
-        : operation === 'archive_goal' ? 'Archiving releases what is set aside for it in one step.' : `Recorded in ${where}.`}
+      {describe(operation, { where: workspaceName ?? 'this workspace', transaction: t, account, category, plan, direction: draft.direction })}
     </DialogDescription></DialogHeader>{body}
   </DialogContent>;
-}
-
-type HistoryLine = ReturnType<typeof describeHistory>[number];
-
-/** D11: who changed this transaction, when (Jakarta) and what; oldest first, 50 at a time. */
-function RecordHistory({ workspace, item }: { workspace: string; item: string }) {
-  const [history, setHistory] = useState<{ lines: HistoryLine[]; next: string | null; status: 'idle' | 'loading' | 'ready' | 'failed' }>({ lines: [], next: '0', status: 'idle' });
-  const load = async () => {
-    setHistory(h => ({ ...h, status: 'loading' }));
-    const r = await readTransactionHistory(workspace, item, history.next ?? '0').catch(() => null);
-    setHistory(h => r?.ok ? { lines: [...h.lines, ...r.data.lines], next: r.data.next, status: 'ready' } : { ...h, status: 'failed' });
-  };
-  const heading = useId();
-  return <section className="record-history" aria-labelledby={heading}>
-    <h3 id={heading} className="field-label">History</h3>
-    {history.lines.length > 0 && <ol>{history.lines.map(line => <li key={line.id}>
-      <p className="entry-meta"><strong>{line.who}</strong> · {line.when}</p>
-      <ul>{line.changes.map((change, i) => <li key={i}>{change}</li>)}</ul></li>)}</ol>}
-    <p role="status" className="form-hint">{history.status === 'loading' ? 'Loading history…' : history.status === 'failed' ? 'History couldn’t be loaded.'
-      : history.status === 'ready' && !history.lines.length ? 'No history recorded.' : ''}</p>
-    {history.status !== 'loading' && (history.status !== 'ready' || history.next) && <Button type="button" variant="outline" className="justify-self-start" onClick={load}>
-      <History size={16} aria-hidden="true" />{history.status === 'idle' ? 'Show history' : history.status === 'failed' ? 'Try again' : 'Show more'}</Button>}
-  </section>;
 }

@@ -1,5 +1,5 @@
 import { chartNumber } from "../../lib/prototype.ts";
-import type { Report } from "../../lib/supabase/finance.ts";
+import type { Budget, Category, Report } from "../../lib/supabase/finance.ts";
 
 /** The calendar months ending at `month` (YYYY-MM), oldest first; never before year 1. */
 export function trendMonths(month: string, count = 6) {
@@ -24,4 +24,12 @@ export function budgetSummary(categories: Report["categories"]) {
   const sum = (values: string[]) => values.reduce((total, v) => total + BigInt(v), 0n).toString();
   return { count: planned.length, planned: sum(planned.map(c => c.budget!)), spent: sum(planned.map(c => c.spent)),
     remaining: sum(planned.map(c => c.remaining!)), unbudgeted: sum(categories.filter(c => c.budget === null).map(c => c.spent)) };
+}
+
+/** Last month's plans that this month still lacks, for active expense categories; an existing plan is never replaced. */
+export function plansToCopy(budgets: Pick<Budget, "categoryId" | "month" | "amount">[], categories: Pick<Category, "id" | "kind" | "archived">[], month: string) {
+  const [last] = trendMonths(month, 2);
+  if (last === month) return [];
+  const planned = new Set(budgets.filter(b => b.month === `${month}-01`).map(b => b.categoryId));
+  return budgets.filter(b => b.month === `${last}-01` && !planned.has(b.categoryId) && categories.some(c => c.id === b.categoryId && c.kind === "expense" && !c.archived));
 }

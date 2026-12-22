@@ -24,3 +24,7 @@ jobs:
       - run: npm test
       - run: npm run test:db
       - run: npm run build
+      # Real browser against the real SQL in PGlite with a fake Auth server; still nothing hosted.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: node tests/e2e/branding.mjs

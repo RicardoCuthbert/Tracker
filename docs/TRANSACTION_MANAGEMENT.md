@@ -138,7 +138,7 @@ Search text never enters a URL (owner decision 2026-12-13): the form posts to
 `/w/<id>/transactions/search`, which sets cookie `fp_search` (httpOnly, Secure, SameSite=Lax, no max-age,
 path `/w/<id>/transactions`, value `{u: user id, q}`) and 303-redirects with `Cache-Control: private, no-store`
 to a URL holding only month and account/category/type IDs. The list reads `q` from that cookie only and
-ignores it for another user; a `q` in the URL is ignored. Empty search or **Clear search** deletes it;
+ignores it for another user; a `q` in the URL is ignored. Empty search or **Clear filters** deletes it;
 sign-out deletes it while still signed in. Paging and month changes keep it. Tests: `tests/unit/ledger-days.test.ts`,
 `scripts/http-smoke.mjs` (signed-out POST), `tests/e2e/transactions.mjs` (cookie attributes, paging, sign-out).
 
@@ -225,3 +225,34 @@ Owner brief: Valen (non-IT) found the app complex. Supersedes the placement note
 - **Dialogs**: **More** holds Record refund and history (transactions), Reconcile and archive (accounts).
 
 Checks: `tests/e2e/transactions.mjs` covers launch, the invitation case, hidden-until-opened actions and every moved control.
+
+## Phone reliability and shorter flows (2026-12-22)
+
+Owner brief: fix the 25 findings of the 22 December audit; the app is used mostly as a home-screen PWA. Supersedes the
+placement and wording notes above. No ledger rule, report formula or existing RPC changed.
+
+- **Drafts**: leaving the app and returning keeps the open form, what was typed and the focus. Access is always rechecked
+  first. Coming back offline shows "You’re offline" and retries on reconnection. A cold start offline still shows the
+  browser's error page (needs a service worker, O07).
+- **Saving offline**: nothing is sent and the form stays editable. After an unconfirmed save the retry lock stays.
+- **Back** closes the top sheet only. With something typed it asks first ("Leave without saving?"); a second Back leaves.
+  Tapping outside no longer closes a form. Cancel inside Remove/Refund/Correct returns one step.
+- **Search**: applies only when the URL has `search=1`, so an old search never sticks to another page. The text is shown in
+  the header. A first search covers all months (`all=1`); account links open that account's whole history.
+- **Months** follow you across tabs; a new entry from a past month starts on its last day and the toast names the date.
+- **Budgets**: "Copy N budgets from <last month>" copies only categories without a budget this month. One audited save each; a retry
+  never adds twice. It is not a rollover of unspent money (D10).
+- **Words**: Total balance (was Closing cash / All accounts / Balances today), Spending (net spending, "after refunds" stated
+  once), Budget (was plan), Set aside (was Reserved), Not enough money (was Underfunded), Correct balance (was Reconcile).
+  Code and RPC names are unchanged. The app stays English until O08 is decided.
+- **Overview** hides removed entries; Transactions keeps them. Refunds, corrections and removed entries open as read-only details.
+- **Add transaction** is on every personal page, a round + on phones; without an account it opens Add account.
+- **Forms**: every amount uses the number keyboard, with a "Make it negative" button where a balance may be below zero. The
+  server's rules run in the browser first, and focus moves to the first wrong field.
+- **Account menu**: Export all transactions (CSV) and Change password.
+- **Balance correction**: a retry of a correction that was already saved is confirmed, not reported as a conflict.
+
+Code: `forms.tsx` keeps state and fields; titles, sentences and toasts are in `form-text.ts`, history in `record-history.tsx`. The
+sample prototype (`src/features/prototype`, `/settings`) and its unused CSS are deleted.
+Checks: `tests/e2e/transactions.mjs` (now also in CI, and fails on any CSP report), `tests/unit/ledger-days.test.ts`, `tests/unit/trend.test.ts`,
+`scripts/http-smoke.mjs`. Not verified: physical phones, Safari, screen readers, hosted.

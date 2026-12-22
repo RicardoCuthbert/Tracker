@@ -49,12 +49,22 @@ test('verified signup, independent households and invitation privacy under real 
   await denied(() => rpc('accept_invite',[invite]));
   await denied(() => rpc('read_workspace',[wa]));
   await denied(() => rpc('read_workspace',[shared]));
+  // Audit #11: the owner can cancel and the invited person can decline; nobody else can, and the seat is free again.
+  await denied(() => rpc('cancel_invite',[invite])); // c is unrelated
+  await as(b); assert.equal(await rpc('cancel_invite',[invite]),invite);
+  assert.deepEqual(await rpc('list_workspace_invitations'),[]); await denied(() => rpc('accept_invite',[invite]));
+  await as(a); const mistake = await rpc('invite_member',[shared,d]);
+  assert.equal(await rpc('cancel_invite',[mistake]),mistake); assert.equal(await rpc('cancel_invite',[mistake]),mistake,'a repeated cancel changes nothing');
+  await denied(() => rpc('cancel_invite',[randomUUID()]));
+  await as(null,'anon'); await denied(() => rpc('cancel_invite',[mistake]));
+  await as(a); const again = await rpc('invite_member',[shared,b]); assert.notEqual(again,invite);
   await as(b);
   const inbox = await rpc('list_workspace_invitations');
-  assert.equal(inbox.length,1); assert.equal(inbox[0].id,invite);
+  assert.equal(inbox.length,1); assert.equal(inbox[0].id,again);
   await denied(() => rpc('read_workspace',[shared]));
-  assert.equal(await rpc('accept_invite',[invite]),shared);
-  await denied(() => rpc('accept_invite',[invite]));
+  assert.equal(await rpc('accept_invite',[again]),shared);
+  await denied(() => rpc('accept_invite',[again]));
+  await denied(() => rpc('cancel_invite',[again])); await as(a); await denied(() => rpc('cancel_invite',[again])); await as(b);
   await denied(() => rpc('create_shared_workspace'));
   await denied(() => rpc('invite_member',[shared,d]));
   await denied(() => rpc('read_workspace',[wa]));
