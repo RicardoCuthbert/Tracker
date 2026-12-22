@@ -77,6 +77,17 @@ try {
     await new Promise(resolve => setTimeout(resolve, 250));
   }
   browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) });
+  // Right after a load, React may still hold a hidden streamed copy (S:…) and the privacy curtain is still up.
+  // Reading, counting or typing then gives random results on slow machines, so every load waits for the finished page.
+  const settled = target => target.waitForFunction(() => document.readyState === 'complete' && !document.querySelector('[id^="S:"], main[aria-busy="true"], .privacy-curtain'));
+  const openPage = async context => {
+    const target = await context.newPage();
+    for (const name of ['goto', 'reload']) {
+      const load = target[name].bind(target);
+      target[name] = async (...args) => { const response = await load(...args); await settled(target); return response; };
+    }
+    return target;
+  };
   const errors = [];
   const contexts = [];
   const cspReports = new Set();
@@ -88,7 +99,7 @@ try {
     const session = { access_token, refresh_token: 'local-fixture', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: fixtureUser(id) };
     await context.addCookies([{ name: 'sb-127-auth-token', value: `base64-${encode(session)}`, url: origin, sameSite: 'Lax' }]);
   }
-  const page = await contexts[0].newPage(); page.on('pageerror', e => errors.push(e.message));
+  const page = await openPage(contexts[0]); page.on('pageerror', e => errors.push(e.message));
   await page.goto(`${origin}/workspaces`); await page.bringToFront();
   const sharing = page.locator('summary:visible').filter({ hasText: /^Manage sharing$/ });
   await sharing.focus(); await page.keyboard.press('Enter');
@@ -204,7 +215,7 @@ try {
   await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByRole('button', { name: 'Try saving again' }).waitFor();
   assert.equal(await page.getByLabel('Amount', { exact: true }).isDisabled(), true);
-  const background = await contexts[0].newPage(); await background.goto('about:blank'); await background.bringToFront();
+  const background = await openPage(contexts[0]); await background.goto('about:blank'); await background.bringToFront();
   await page.bringToFront();
   // Headless focus behavior varies; exercise the same browser lifecycle events explicitly.
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
@@ -356,7 +367,7 @@ try {
   await writeFile('test-results/ux-metrics.json', JSON.stringify(ux, null, 2));
   await page.setViewportSize({ width: 320, height: 800 });
   await mkdir('test-results', { recursive: true }); await page.screenshot({ path: 'test-results/transactions-mobile.png', fullPage: true });
-  const second = await contexts[1].newPage(); await second.goto(`${origin}/w/${w}`); await second.bringToFront();
+  const second = await openPage(contexts[1]); await second.goto(`${origin}/w/${w}`); await second.bringToFront();
   await second.getByRole('heading', { name: 'You don’t have access to this', exact: true }).waitFor();
   assert.doesNotMatch(await second.locator('body').innerText(), /Fixture Cash|Fixture groceries|Fixture Salary/);
   await queue; await db.exec('reset role');
@@ -807,7 +818,7 @@ try {
   await page.screenshot({ path: 'test-results/goals-dark.png', fullPage: true });
   await page.emulateMedia({ colorScheme: 'light' });
   // D10: a new workspace walks through first account (today's balance) → starter categories → first expense, then the checklist goes.
-  const fresh = await contexts[1].newPage(); fresh.on('pageerror', e => errors.push(e.message));
+  const fresh = await openPage(contexts[1]); fresh.on('pageerror', e => errors.push(e.message));
   const w1 = await rpcAs(users[1], 'ensure_personal_workspace');
   await fresh.goto(`${origin}/w/${w1}`);
   await fresh.getByRole('heading', { name: 'Get started', exact: true }).waitFor();
