@@ -401,6 +401,8 @@ try {
   assert.match(partnerView, /Fixture Cash/); assert.doesNotMatch(partnerView, /Fixture Savings/);
   assert.equal(await writeControls(second), 0);
   await second.setViewportSize({ width: 320, height: 800 });
+  // The donut keeps its old width for a frame after a resize; let it settle. The check below still fails on real overflow.
+  await second.waitForFunction(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth, null, { timeout: 5000 }).catch(() => {});
   assert.equal(await second.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'Shared monitor reflows at 320px');
   await second.screenshot({ path: 'test-results/shared-monitor-320.png', fullPage: true });
   await assert.rejects(() => rpcAs(users[1], 'save_transaction', [shared, randomUUID(), JSON.stringify({ amount: '1', account_id: randomUUID() }), 0]), e => e.code === '42501');
