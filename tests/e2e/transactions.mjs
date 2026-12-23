@@ -79,7 +79,7 @@ try {
   browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) });
   // Right after a load, React may still hold a hidden streamed copy (S:…) and the privacy curtain is still up.
   // Reading, counting or typing then gives random results on slow machines, so every load waits for the finished page.
-  const settled = target => target.waitForFunction(() => document.readyState === 'complete' && !document.querySelector('[id^="S:"], main[aria-busy="true"], .privacy-curtain'));
+  const settled = target => target.waitForFunction(() => !window.oldPage && document.readyState === 'complete' && !document.querySelector('[id^="S:"], main[aria-busy="true"], .privacy-curtain'));
   const openPage = async context => {
     const target = await context.newPage();
     for (const name of ['goto', 'reload']) {
@@ -88,6 +88,8 @@ try {
     }
     return target;
   };
+  // The same wait for a click or key press that loads a whole new page.
+  const loadsPage = async (target, action) => { await target.evaluate(() => { window.oldPage = true; }); await action(); await settled(target); };
   const errors = [];
   const contexts = [];
   const cspReports = new Set();
@@ -243,7 +245,7 @@ try {
   await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByRole('link', { name: 'Reload and compare' }).waitFor();
   assert.equal(await page.getByLabel('Amount', { exact: true }).inputValue(), 'Rp250.000');
-  await page.getByRole('link', { name: 'Reload and compare' }).click();
+  await loadsPage(page, () => page.getByRole('link', { name: 'Reload and compare' }).click());
   await page.getByRole('button', { name: 'Add transaction', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
   await pick('Transaction type', 'income'); await pick('Category', 'Fixture Salary');
@@ -457,7 +459,7 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'Filters reflow at 320px');
   await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running'));
   await page.screenshot({ path: 'test-results/transactions-account-history-320.png' });
-  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  await loadsPage(page, () => page.getByRole('button', { name: 'Clear filters', exact: true }).click());
   await page.waitForURL(url => !url.searchParams.has('account'));
   // D4: 50 more matching notes, so the search spans two pages.
   const seed = (await rpcAs(users[0], 'read_transaction_page', [w, `${month}-01`, `${Number(month.slice(0, 4)) + 1}-01-01`, null, 1, JSON.stringify({ q: 'Fixture groceries' })]))[0];
@@ -466,7 +468,7 @@ try {
   await page.reload();
   await page.getByRole('searchbox', { name: 'Search notes' }).fill('GROCERIES');
   const posted = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === `/w/${w}/transactions/search`);
-  await page.getByRole('searchbox', { name: 'Search notes' }).press('Enter');
+  await loadsPage(page, () => page.getByRole('searchbox', { name: 'Search notes' }).press('Enter'));
   const postResponse = await posted, postHeaders = await postResponse.allHeaders();
   assert.equal(postResponse.status(), 303);
   assert.doesNotMatch(postHeaders.location, /groceries|[?&]q=/i, 'Search text never enters the redirect URL');
@@ -507,7 +509,7 @@ try {
   assert.equal(await page.getByRole('button', { name: 'Clear filters', exact: true }).count(), 0);
   // An earlier search never shortens an account opened from Accounts.
   await page.getByRole('searchbox', { name: 'Search notes' }).fill('coffee');
-  await page.getByRole('searchbox', { name: 'Search notes' }).press('Enter');
+  await loadsPage(page, () => page.getByRole('searchbox', { name: 'Search notes' }).press('Enter'));
   await page.getByText(/^Showing 1 entry · “coffee” · All months$/).filter({ visible: true }).waitFor();
   await page.goto(`${origin}/w/${w}/accounts`);
   await page.getByRole('link', { name: /^Fixture Cash, .*See transactions$/ }).click();
@@ -617,7 +619,7 @@ try {
   await rpcAs(users[0], 'save_financial_record', [w, randomUUID(), 'budget', JSON.stringify({ id: stale.id, category_id: makan.id, month: `${month}-01`, amount: '2100000' }), 1]);
   await page.getByLabel('Monthly budget', { exact: true }).fill('2.500.000');
   await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
-  await page.getByRole('link', { name: 'Reload and compare' }).click();
+  await loadsPage(page, () => page.getByRole('link', { name: 'Reload and compare' }).click());
   assert.match(await row('Makan').innerText(), /of Rp2\.100\.000[\s\S]*Over budget by Rp50\.000/);
   await page.getByRole('button', { name: 'Set budget for Uncategorized', exact: true }).click();
   await page.getByLabel('Monthly budget', { exact: true }).fill('0'); await save(/Budget saved/);
@@ -854,6 +856,8 @@ try {
   assert.deepEqual(errors, []);
   console.log('PASS local browser: id-ID Rp/dot input identical to display and caret editing, empty income category recovery/selection with retained draft, account/category creation, expense default, validation/draft, committed-lost retry across blur/access failure, concealed portals, conflict, income, transfer, edit/date/void, month empty state, 320px reflow, identity-change draft clearing, two isolated identities, private denial, read-only shared monitor with partner visibility toggle, account rename/archive (Rp0 rule) and category archive leaving pickers, account history with running balance, notes search kept out of URLs (cookie attributes, paging, month change, cleared on sign-out), budgets (set/conflict/Rp0/clear/over-plan text/archived read-only/overview summary), six-month income vs net spending table, capped refund lowering net spending, reconcile correction (exact, zero records nothing), transaction history in sentences, goals (set aside/release caps, report unchanged, underfunding, atomic archive release, archived rename keeps archive, restore, 320px), CSV export (exact amounts, no-store, date-only filename, other identity and shared refused), first run (account at today’s balance, starter categories, first expense, checklist gone), dark theme tokens and chart hues, and sample routes closed in production. Real SQL/RLS; fixture Auth adapter only.');
 } catch (error) {
+  // Shows the reason and the line on the GitHub run summary; fixture data only.
+  if (process.env.GITHUB_ACTIONS) console.log(`::error::${error.message.split('\n')[0]} (${error.stack.match(/transactions\.mjs:\d+/)?.[0]})`);
   console.error(appOutput);
   for (const context of browser?.contexts() ?? []) for (const p of context.pages()) {
     console.error('Fixture browser:', p.url(), await p.locator('body').innerText().catch(() => 'Unavailable'));
