@@ -90,6 +90,10 @@ try {
   };
   // The same wait for a click or key press that loads a whole new page.
   const loadsPage = async (target, action) => { await target.evaluate(() => { window.oldPage = true; }); await action(); await settled(target); };
+  const tabLabelsFit = async message => {
+    const cut = await page.getByRole('navigation', { name: 'Mobile navigation', exact: true }).getByRole('link').evaluateAll(links => links.filter(a => a.scrollWidth > a.clientWidth).map(a => `${a.textContent} ${a.scrollWidth}px in ${a.clientWidth}px`));
+    assert.equal(cut.length, 0, `${message}: ${cut}`);
+  };
   const errors = [];
   const contexts = [];
   const cspReports = new Set();
@@ -644,8 +648,7 @@ try {
     .map(e => `${e.tagName}.${e.className}`.slice(0, 80)).slice(0, 5));
   assert.deepEqual(wide, [], 'Budgets reflow at 320px');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'Budgets page has no sideways scroll at 320px');
-  assert.equal(await page.getByRole('navigation', { name: 'Mobile navigation', exact: true }).getByRole('link').evaluateAll(links => links.every(a => a.scrollWidth <= a.clientWidth)), true,
-    'Mobile tab labels fit without overlapping at 320px');
+  await tabLabelsFit('Mobile tab labels fit without overlapping at 320px');
   assert.match(await page.locator('.summary-hero').innerText(), /Over budget by\s+Rp50\.000/);
   await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running'));
   await page.screenshot({ path: 'test-results/budgets-320.png', fullPage: true });
@@ -755,8 +758,7 @@ try {
   await page.getByText(/^Not enough money: Tabungan holds Rp50\.000 less than is set aside in it/).waitFor();
   assert.match(await goalRow.innerText(), /Rp100\.000 of Rp1\.000\.000 · 10%[\s\S]*Not enough money in Tabungan/);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'Goals reflow at 320px');
-  assert.equal(await page.getByRole('navigation', { name: 'Mobile navigation', exact: true }).getByRole('link').evaluateAll(links => links.every(a => a.scrollWidth <= a.clientWidth)), true,
-    'Mobile tab labels fit at 320px');
+  await tabLabelsFit('Mobile tab labels fit at 320px');
   const mobileNav = page.getByRole('navigation', { name: 'Mobile navigation', exact: true });
   assert.deepEqual(await mobileNav.getByRole('link').allInnerTexts(), ['Overview', 'Transactions', 'Budgets', 'Accounts']);
   assert.equal(await mobileNav.getByRole('link', { name: 'Budgets', exact: true }).getAttribute('aria-current'), 'true', 'Goals live under the Budgets tab on phones');

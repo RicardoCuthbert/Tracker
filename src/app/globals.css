@@ -490,6 +490,8 @@ li.chip:active { transform: none; }
   .live-account-list .account-balance { flex: 1 0 100%; text-align: left; padding-left: 52px; }
 }
 @media (max-width:359px) {
+  /* “Transactions” needs spare room: some systems draw letters up to half a pixel wider. */
+  .mobile-nav a { font-size: 11px; }
   .summary { grid-template-columns: 1fr; }
   .content { padding-left: 12px; padding-right: 12px; } .live-form-grid { grid-template-columns: 1fr; } .hero-amount { white-space: normal; overflow-wrap: anywhere; }
   .month-input { width: 132px; font-size: 14px; } .month-nav { width: 100%; justify-content: space-between; }
