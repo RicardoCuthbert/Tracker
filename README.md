@@ -14,9 +14,9 @@
 
 ---
 
-**Finance Planner** membantu mencatat akun, pemasukan, pengeluaran, dan transfer dalam workspace pribadi atau bersama. Ringkasan bulanan memakai nilai **IDR rupiah utuh**, tanggal finansial **Asia/Jakarta**, serta tabel kategori dengan nominal persis di samping grafik.
+**Finance Planner** membantu mencatat akun, pemasukan, pengeluaran, transfer, budget, dan goal di workspace pribadi. Workspace bersama adalah pantauan hanya-baca untuk akun yang dipilih pemiliknya agar terlihat. Ringkasan bulanan memakai nilai **IDR rupiah utuh**, tanggal finansial **Asia/Jakarta**, serta tabel kategori dengan nominal persis di samping grafik.
 
-> **Status:** alur transaksi dan branding telah diimplementasikan serta diuji secara lokal. Budgets dan goals sudah memakai data asli. Verifikasi Supabase hosted dan persetujuan rilis belum selesai; jangan gunakan data keuangan nyata dahulu.
+> **Status:** semua fitur pada tabel di bawah sudah diimplementasikan dan diuji secara lokal dengan data sintetis. Verifikasi Supabase hosted, uji perangkat fisik, dan persetujuan rilis belum selesai; jangan gunakan data keuangan nyata dahulu.
 
 <a id="preview"></a>
 
@@ -25,19 +25,17 @@
 Screenshot berikut memakai identitas dan transaksi sintetis dari pengujian lokal.
 
 <p align="center">
-  <a href="artifacts/branding/after-desktop.png"><img src="artifacts/branding/after-desktop.png" width="100%" alt="Workspace pribadi Finance Planner: ringkasan bulanan, grafik kategori, saldo akun, dan daftar transaksi" /></a>
+  <a href="artifacts/readme/overview-desktop.png"><img src="artifacts/readme/overview-desktop.png" width="100%" alt="Overview desktop: total saldo, income hijau, spending merah, transaksi terbaru, dan donut kategori dengan nominal persis" /></a>
 </p>
 
 <details>
-<summary><strong>Lihat sign-in, ilustrasi empty state, dan tampilan mobile</strong></summary>
+<summary><strong>Lihat tampilan mobile: sign-in, Overview, edit transaksi, dan Goals</strong></summary>
 
 <p align="center">
-  <a href="artifacts/branding/sign-in-390.png"><img src="artifacts/branding/sign-in-390.png" width="240" alt="Halaman sign-in mobile dengan logo kucing, email/password, dan Google" /></a>
-  <a href="artifacts/branding/after-mobile.png"><img src="artifacts/branding/after-mobile.png" width="240" alt="Workspace mobile dengan ringkasan, akun, transaksi, dan navigasi bawah" /></a>
-</p>
-
-<p align="center">
-  <a href="artifacts/branding/empty-desktop.png"><img src="artifacts/branding/empty-desktop.png" width="100%" alt="Workspace baru dengan ilustrasi untuk akun pertama dan transaksi yang belum tersedia" /></a>
+  <a href="artifacts/readme/sign-in-mobile.png"><img src="artifacts/readme/sign-in-mobile.png" width="200" alt="Sign-in mobile dengan email/password, lupa password, dan Google" /></a>
+  <a href="artifacts/readme/overview-mobile.png"><img src="artifacts/readme/overview-mobile.png" width="200" alt="Overview mobile dengan ringkasan bulan, transaksi terbaru, tombol tambah, dan navigasi bawah" /></a>
+  <a href="artifacts/readme/transaction-mobile.png"><img src="artifacts/readme/transaction-mobile.png" width="200" alt="Form edit transaksi mobile dengan pilihan kategori, akun, tanggal, dan Record refund di bawah More" /></a>
+  <a href="artifacts/readme/goals-mobile.png"><img src="artifacts/readme/goals-mobile.png" width="200" alt="Goals mobile dengan uang yang disisihkan, uang bebas, dan peringatan saldo akun yang kurang" /></a>
 </p>
 
 </details>
@@ -48,20 +46,30 @@ Screenshot berikut memakai identitas dan transaksi sintetis dari pengujian lokal
 
 | Bagian | Implementasi saat ini | Batas |
 | --- | --- | --- |
-| PWA | Ikon home screen (Android/iPhone), jendela standalone, tanpa cache offline | Uji di perangkat fisik |
-| Autentikasi | Email/password, konfirmasi email, lupa password via email, Google OAuth bila dikonfigurasi | Delivery email dan consent Google hosted belum diverifikasi |
-| Workspace pribadi | Provisioning untuk identitas terverifikasi; akses data terisolasi | Berpindah workspace tidak mengubah identitas |
-| Workspace bersama | Pembuatan workspace, undangan berbasis UUID, penerimaan eksplisit | Undangan hanya di aplikasi; tidak mengirim email |
-| Akun & kategori | Saldo awal akun; kategori pemasukan/pengeluaran | Belum ada koneksi bank atau lifecycle kategori lengkap |
-| Transaksi | Buat/edit pemasukan, pengeluaran, transfer; void dengan alasan | Jenis transaksi tidak berubah saat edit; belum ada UI refund/correction |
-| Ringkasan bulanan | Income, net spending, closing cash, donut kategori dan tabel nominal persis | Perhitungan scoped per workspace; tanpa total gabungan pribadi/shared |
-| Penyimpanan & konflik | Konfirmasi setelah tersimpan, retry idempoten, pemeriksaan versi | Konflik membutuhkan reload; draft hanya di memori |
-| Identitas visual | Logo kucing, ikon aplikasi, ilustrasi empty state, desktop/mobile navigation | Ilustrasi melengkapi konteks, bukan menyatakan saldo atau sukses |
-| Budgets & goals | Budget bulanan per kategori, salin dari bulan lalu, tren 6 bulan, goal dengan uang yang disisihkan | Goals butuh migration 009 di hosted |
+| Autentikasi | Email/password, konfirmasi email, lupa dan ganti password, Google OAuth bila dikonfigurasi | Delivery email dan consent Google hosted belum diverifikasi |
+| Workspace pribadi | Provisioning untuk identitas terverifikasi; data terisolasi; panduan tiga langkah untuk workspace baru | Berpindah workspace tidak mengubah identitas |
+| Workspace bersama | Pantauan hanya-baca: akun bertanda "Show to partner", total gabungan, dan transaksinya. Undangan lewat UUID, bisa diterima, ditolak, atau dibatalkan | Maksimal dua anggota; undangan tidak dikirim lewat email; belum ada keluar/keluarkan anggota |
+| Akun & kategori | Cash, bank, e-wallet, savings; saldo awal; ubah nama, arsip/pulihkan; koreksi saldo (Correct balance) | Akun hanya bisa diarsipkan saat saldo Rp0; belum ada koneksi bank |
+| Transaksi | Buat/edit pemasukan, pengeluaran, transfer; bagi pemasukan ke 2–5 akun; refund; hapus dengan alasan (void); riwayat perubahan | Jenis transaksi tidak berubah saat edit |
+| Daftar & ekspor | Terbaru dulu; cari catatan; filter akun, kategori, tipe; per bulan atau semua bulan; saldo berjalan per akun; ekspor CSV | Ekspor hanya workspace pribadi, maksimal 100.000 baris; belum ada rentang tanggal bebas |
+| Overview bulanan | Total balance, Income, Spending setelah refund, lima transaksi terbaru, donut kategori dan tabel nominal persis | Dihitung per workspace |
+| Budgets | Budget per kategori per bulan, salin dari bulan lalu, tren enam bulan dengan tabel persis | Sisa budget bukan jaminan uang tunai |
+| Goals | Target dan tenggat, sisihkan/lepaskan uang per akun, arsip, peringatan saldo kurang | Menyisihkan uang bukan pengeluaran atau transfer |
+| Penyimpanan & konflik | Konfirmasi setelah tersimpan, retry idempoten, pemeriksaan versi; draft tetap ada saat pindah app atau offline | Konflik membutuhkan reload; draft hanya di memori |
+| Tampilan | Tema terang/gelap mengikuti sistem, logo dan ilustrasi kucing, layout desktop dan mobile mulai 320px | Bahasa antarmuka masih Inggris |
+| PWA | Ikon home screen (Android/iPhone), jendela standalone | Tanpa cache offline, jadi membuka app butuh koneksi; belum diuji menyeluruh di perangkat fisik |
 
-**Alur utama:** masuk → pilih workspace → tambah akun dan saldo awal → catat transaksi → periksa bulan dan kategori.
+**Alur utama:** masuk → workspace pribadi terbuka → tambah akun dan saldo awal → tambah kategori → catat transaksi → periksa bulan, budget, dan goal.
 
-Route live: `/workspaces` dan `/w/[workspaceId]`. `/` membuka workspace personal (atau `/workspaces` bila belum login atau ada undangan); `/accounts` serta `/transactions` mengarah ke discovery workspace. Lupa password: `/forgot-password` → link email → `/auth/reset`. `/budgets` mengarah ke `/workspaces`.
+| Route | Isi |
+| --- | --- |
+| `/` | Workspace pribadi; ke `/workspaces` bila belum login, ada undangan, atau terjadi error |
+| `/workspaces` | Daftar workspace, pembuatan workspace bersama, dan undangan |
+| `/w/[workspaceId]` | Overview; untuk workspace bersama, pantauan hanya-baca |
+| `/w/[workspaceId]/transactions`, `/budgets`, `/goals`, `/accounts` | Halaman workspace pribadi |
+| `/sign-in`, `/sign-up`, `/forgot-password`, `/auth/reset` | Autentikasi |
+
+`/accounts`, `/transactions`, dan `/budgets` tanpa workspace mengarah ke `/workspaces`.
 
 <a id="setup"></a>
 
@@ -102,7 +110,20 @@ cp .env.example .env.local
 
 ### 3. Siapkan database dan Auth
 
-Tinjau migration **001–004** secara berurutan; operator berwenang hanya menerapkan yang belum ada. Migration 004 memperluas provisioning ke **semua identitas terverifikasi**, termasuk pengguna yang sebelumnya tidak masuk allowlist. Ikuti konfigurasi email confirmation, callback, dan Google pada [AUTH_WORKSPACES.md](docs/AUTH_WORKSPACES.md).
+Tinjau migration **001–010** di [supabase/migrations](supabase/migrations/) secara berurutan; operator berwenang hanya menerapkan yang belum ada, **sebelum** menjalankan kode yang membutuhkannya.
+
+| Migration | Isi |
+| --- | --- |
+| 001–003 | Schema ledger, RLS, operasi tulis, pembacaan workspace |
+| 004 | Provisioning untuk **semua identitas terverifikasi** (menggantikan allowlist), workspace bersama, undangan |
+| 005 | Pantauan bersama hanya-baca dan bagi pemasukan |
+| 006 | Daftar terbaru dulu, filter, saldo berjalan, Overview v2, aturan arsip |
+| 007 | Hapus budget bulanan |
+| 008 | Refund dan riwayat perubahan |
+| 009 | Arsip goal dan uang yang disisihkan per akun |
+| 010 | Batalkan atau tolak undangan |
+
+Ikuti konfigurasi email confirmation, reset password, callback, dan Google pada [AUTH_WORKSPACES.md](docs/AUTH_WORKSPACES.md). Untuk memeriksa hasil penerapan, jalankan [read_only_catalog.sql](supabase/audit/read_only_catalog.sql) di database tujuan (hanya membaca).
 
 Perubahan migration remote, konfigurasi hosted, dan deployment memerlukan persetujuan owner terpisah. Push source ke GitHub bukan bukti bahwa database hosted sudah siap.
 
@@ -142,9 +163,12 @@ Supabase · public RPC → ledger PostgreSQL + RLS + audit
 | Integritas tulis | RPC atomik, operation UUID, optimistic revision, audit scoped |
 
 - **Saldo awal bukan income.** Transfer atomik tidak dihitung sebagai pemasukan atau pengeluaran.
-- **Privasi per workspace.** Keanggotaan shared tidak membuka akun pribadi; tidak ada mirroring otomatis atau split/reimbursement.
+- **Privasi per workspace.** Workspace bersama hanya menampilkan akun yang ditandai terlihat oleh pemiliknya; akun lain tidak muncul, termasuk dalam total. Tidak ada split/reimbursement.
+- **Refund bukan income.** Refund mengurangi spending pada bulan refund dan tidak bisa melebihi pengeluaran asalnya.
+- **Budget dan goal bukan transaksi.** Budget kosong berbeda dari Rp0; uang goal hanya disisihkan, tidak berpindah.
 - **Uang tanpa float.** PostgreSQL/TypeScript memakai bigint; JSON membawa integer string tanpa pembulatan diam-diam.
 - **Riwayat dipertahankan.** Void menyimpan jejak dan alasan; UI biasa tidak menghapus histori finansial.
+- **Teks pencarian tidak masuk URL.** Teks disimpan di cookie httpOnly yang terikat pengguna dan dihapus saat sign-out.
 - **Draft mengikuti identitas.** Tampilan privat disembunyikan saat blur, akses diperiksa kembali, dan pergantian identitas membuang draft lama.
 
 ### Struktur repository
@@ -153,15 +177,15 @@ Supabase · public RPC → ledger PostgreSQL + RLS + audit
 Tracker/
 ├── src/app/                  # Routes, layouts, Auth, metadata dan ikon
 ├── src/features/
-│   ├── transactions/         # Form, validasi, command dan write boundary
+│   ├── transactions/         # Form, validasi, daftar, CSV dan write boundary
 │   ├── budgets/, goals/       # Tren, salin budget dan status goal
 │   └── workspaces/           # Discovery, sharing, live shell dan privasi
 ├── src/components/           # shadcn/ui dan komponen brand
 ├── src/lib/                  # Money/date helpers dan Supabase clients/contracts
-├── supabase/migrations/      # Schema, operasi ledger dan workspace RPC
+├── supabase/                 # Migration 001–010, audit read-only, rollback 006
 ├── public/illustrations/     # Aset optimasi dan inventory sumber
 ├── Asset lucu lucu/           # Aset ilustrasi asli, dipertahankan utuh
-├── artifacts/branding/       # Screenshot dan bukti visual sintetis
+├── artifacts/                # Screenshot README dan bukti visual sintetis
 ├── tests/                    # Unit, database/RLS dan browser
 ├── scripts/                  # Audit, type generation, smoke dan optimasi aset
 └── docs/                     # Product, aturan domain, keputusan dan evidence
@@ -185,13 +209,13 @@ npm run audit:local
 
 | Command | Persiapan dan cakupan |
 | --- | --- |
-| `npm run test:e2e` | Setelah build; Auth/HTTP lokal, ledger SQL/RLS, dua identitas sintetis, CRUD, retry/conflict, privacy dan reflow. Port 3142/3143 |
+| `npm run test:e2e` | Setelah build; Auth/HTTP lokal, ledger SQL/RLS, dua identitas sintetis, transaksi, refund, budgets, goals, CSV, workspace bersama, retry/conflict, privacy, tema gelap dan reflow. Port 3142/3143 |
 | `node tests/e2e/branding.mjs` | Setelah build; logo/ikon, aset, empty states, navigasi dan lima lebar layar. Port 3144 |
 | `npm run test:integration` | Jalankan preview production pada port 3131 dahulu; guards, redirects, cache dan security headers, penolakan action tanpa autentikasi |
 | `npm run db:types` | Regenerasi kontrak RPC; `typecheck` memeriksa kesesuaiannya |
 | `npm run audit:staging` | Audit discovery hosted read-only; gagal bila signature RPC yang diperlukan belum tersedia |
 
-Playwright `1.66.0` adalah devDependency (terpasang lewat `npm ci`). Browser-nya dipasang sekali: `npx playwright install chromium`, atau pakai Chrome yang sudah ada dengan `CHROME_PATH` (mis. `C:\Program Files\Google\Chrome\Application\chrome.exe`). `PLAYWRIGHT_MODULE` tetap opsional untuk memakai instalasi Playwright lain. Browser suite tidak dijalankan di CI. Hasil run tersimpan di `test-results/` yang diabaikan Git.
+Playwright `1.66.0` adalah devDependency (terpasang lewat `npm ci`). Browser-nya dipasang sekali: `npx playwright install chromium`, atau pakai Chrome yang sudah ada dengan `CHROME_PATH` (mis. `C:\Program Files\Google\Chrome\Application\chrome.exe`). `PLAYWRIGHT_MODULE` tetap opsional untuk memakai instalasi Playwright lain. Hasil run tersimpan di `test-results/` yang diabaikan Git.
 
 Tes database default memakai PGlite dengan role PostgreSQL/RLS sesungguhnya. Pemeriksaan multi-connection membutuhkan `TEST_DATABASE_URL` ke cluster loopback khusus fixture; tanpa itu satu tes concurrency dilewati. Persyaratan lengkap: [DATABASE.md](docs/DATABASE.md).
 
@@ -203,7 +227,7 @@ npm run start -- --port 3131
 
 Jalankan `npm run test:integration` dari terminal kedua.
 
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) menjalankan `npm ci`, lint, typecheck, unit, `test:db` dan build pada Node 24 setiap push dan pull request, tanpa secret. Tanpa env Supabase, build tetap lulus; halaman Auth tampil sebagai belum dikonfigurasi dan tidak ada layanan hosted yang dihubungi.
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) menjalankan `npm ci`, lint, typecheck, unit, `test:db`, build, lalu kedua browser suite (Chromium) pada Node 24 setiap push dan pull request, tanpa secret. Tanpa env Supabase, build tetap lulus; halaman Auth tampil sebagai belum dikonfigurasi dan tidak ada layanan hosted yang dihubungi.
 
 Security headers (semua route, dari [next.config.ts](next.config.ts)): `Content-Security-Policy-Report-Only` (laporan hanya di console browser; belum di-enforce), `X-Frame-Options: DENY`, `Referrer-Policy`, `X-Content-Type-Options`, `Permissions-Policy`, HSTS. `form-action` mengizinkan origin Supabase dari `NEXT_PUBLIC_SUPABASE_URL` saat build dan Google untuk OAuth.
 
@@ -234,8 +258,9 @@ Security headers (semua route, dari [next.config.ts](next.config.ts)): `Content-
 | Memahami produk dan batas scope | [Product](docs/PRODUCT.md) · [Roadmap](docs/ROADMAP.md) |
 | Membaca aturan uang, tanggal dan privasi | [Domain rules](docs/DOMAIN_RULES.md) · [Decisions](docs/DECISIONS.md) |
 | Menyiapkan database dan identitas | [Database](docs/DATABASE.md) · [Auth & workspaces](docs/AUTH_WORKSPACES.md) |
+| Memahami pantauan bersama | [Shared visibility](docs/SHARED_VISIBILITY.md) |
 | Memahami transaksi dan UX live | [Transaction management](docs/TRANSACTION_MANAGEMENT.md) · [UX review](docs/UX_REVIEW_2026-11-08.md) |
-| Melihat brand dan pemetaan ilustrasi | [Visual identity](docs/VISUAL_IDENTITY.md) · [Asset inventory](public/illustrations/inventory.json) |
+| Melihat brand dan pemetaan ilustrasi | [Design system](docs/DESIGN_SYSTEM.md) · [Visual identity](docs/VISUAL_IDENTITY.md) · [Asset inventory](public/illustrations/inventory.json) |
 | Membaca batasan dan status | [Roadmap](docs/ROADMAP.md) · [Auth and workspace status](docs/AUTH_WORKSPACES.md) |
 | Menelusuri desain awal | [Historical frontend prototype](docs/FRONTEND_PROTOTYPE.md) |
 
@@ -245,4 +270,4 @@ Untuk kontribusi, gunakan branch terpisah, batasi perubahan pada scope yang dise
 
 ---
 
-<sub>Ilustrasi berasal dari aset yang disediakan dalam repository; sumber dan hasil optimasi dicatat dalam inventory. Lisensi proyek belum ditetapkan; tidak ada pemberian hak redistribusi aset pihak ketiga melalui README ini. Diperbarui 10 November 2026.</sub>
+<sub>Ilustrasi berasal dari aset yang disediakan dalam repository; sumber dan hasil optimasi dicatat dalam inventory. Lisensi proyek belum ditetapkan; tidak ada pemberian hak redistribusi aset pihak ketiga melalui README ini. Diperbarui 31 Desember 2026.</sub>
