@@ -811,6 +811,7 @@ try {
   await page.goto(`${origin}/w/${w}?month=${month}`);
   assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(11, 22, 32)');
   assert.equal(await page.locator('.summary-hero').evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(31, 59, 82)');
+  assert.equal(await page.locator('.summary .stat-amount.out').evaluate(e => getComputedStyle(e).color), 'rgb(255, 143, 128)', 'Spending is red');
   assert.equal(await page.locator('path.recharts-sector').first().evaluate(p => getComputedStyle(p).fill), 'rgb(79, 179, 236)', 'Chart slices take the dark hues');
   assert.equal(await page.locator('.live-category-table .swatch').first().evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(79, 179, 236)', 'The exact table keys match');
   await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running'));

@@ -68,7 +68,7 @@ export default async function WorkspacePage(request: WorkspaceParams) {
         <div><p className="hero-amount">{report.closingCash === null ? 'Not available' : formatIDR(report.closingCash)}</p>
           <p className="small">{report.asOf ? `All accounts, as of ${shortDate(report.asOf)}, ${report.asOf.slice(0, 4)}` : 'Shown once the month has started and an account exists'}</p></div></div>
       <div><p className="summary-label"><ArrowDownLeft size={16} aria-hidden="true" />Income</p><p className="stat-amount in">{formatIDR(report.income)}</p><p className="small muted">Recorded this month</p></div>
-      <div><p className="summary-label"><ArrowUpRight size={16} aria-hidden="true" />Spending</p><p className="stat-amount">{formatIDR(report.netSpending)}</p>
+      <div><p className="summary-label"><ArrowUpRight size={16} aria-hidden="true" />Spending</p><p className={`stat-amount${BigInt(report.netSpending) > 0n ? ' out' : ''}`}>{formatIDR(report.netSpending)}</p>
         <p className="small muted">{BigInt(report.refunds) === 0n ? 'Recorded this month' : `${formatIDR(report.grossExpenses)} spent, ${formatIDR(report.refunds)} refunded`}</p></div>
     </section>
     {plans.count > 0 && <section className="panel budget-glance enter-late" aria-labelledby="budget-glance-heading">

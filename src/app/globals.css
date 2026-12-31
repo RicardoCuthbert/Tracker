@@ -19,7 +19,7 @@
   --action-soft: #fdeaf3;
   --focus: #0369a1;
   --money-in: #047857;
-  --money-out: var(--ink);
+  --money-out: var(--danger);
   --money-transfer: var(--ink-subtle);
   --warning: #a15c07;
   --warning-soft: #fdf3e2;
@@ -309,6 +309,7 @@ a.month-arrow:hover { background: var(--sky-soft); color: var(--ink); }
 .hero-amount { font-size: 40px; line-height: 48px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .stat-amount { font-size: 24px; line-height: 32px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; margin-bottom: 4px; }
 .stat-amount.in { color: var(--money-in); }
+.stat-amount.out { color: var(--money-out); }
 .insight-line { margin: -8px 0 24px; font-size: 14px; color: var(--ink-muted); }
 .insight-line strong { color: var(--ink); font-weight: 600; }
 
@@ -326,7 +327,7 @@ button.ledger-row:active, a.ledger-row:active { transform: scale(0.995); }
 .entry-main { flex: 1; min-width: 0; display: grid; }
 .entry-main .entry-title { font-size: 15px; line-height: 20px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entry-meta { font-size: 13px; line-height: 18px; color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.entry-amount { display: grid; justify-items: end; font-size: 15px; line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--money-out); }
+.entry-amount { display: grid; justify-items: end; font-size: 15px; line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink); }
 .entry-amount.in { color: var(--money-in); }
 .entry-amount.transfer { color: var(--money-transfer); font-weight: 500; }
 .entry-tag { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }

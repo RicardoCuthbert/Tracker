@@ -207,7 +207,8 @@ client-side reversal (SQL proposal pending); G3 dark tokens only, no dark theme;
 **Tokens** live once in [globals.css](../src/app/globals.css) `:root` and map to Tailwind
 via `@theme inline`. Canvas `#f3f8fc`, surface `#fff`, sunken `#e8f1f8`, ink `#0b2a42`,
 ink-muted `#475a6d`, ink-subtle `#5d6f82`, line `rgb(11 42 66 / .1)`, sky `#0369a1`,
-action (hot pink) `#d91670`/hover `#be185d`, money-in `#047857`, warning `#a15c07`,
+action (hot pink) `#d91670`/hover `#be185d`, money-in `#047857`, money-out = danger
+(owner, 2026-12-31: only the Spending card total is red; ledger rows stay ink), warning `#a15c07`,
 danger `#b42318`. Radius 8 control / 12 card / 16 panel. Category colors: 8 hues in
 `categoryColors` (`src/lib/prototype.ts`), each ≥4.5:1 on white. One action color per
 screen; destructive actions use the danger variant, never hot pink.

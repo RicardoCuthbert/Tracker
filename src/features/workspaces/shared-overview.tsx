@@ -87,7 +87,7 @@ export function SharedOverview({ shell, w, range, today, view }: {
               <p className="small">{view.asOf ? `${scope}, as of ${shortDate(view.asOf)}, ${view.asOf.slice(0, 4)}` : 'Shown once the month has started'}</p></div></div>
           <div><p className="summary-label"><ArrowDownLeft size={16} aria-hidden="true" />Money in</p><p className="stat-amount in">{formatIDR(add(c.income, c.topUp))}</p>
             <p className="small muted">Income {formatIDR(c.income)} · Top-up {formatIDR(c.topUp)}</p></div>
-          <div><p className="summary-label"><ArrowUpRight size={16} aria-hidden="true" />Spending</p><p className="stat-amount">{formatIDR(c.netSpending)}</p>
+          <div><p className="summary-label"><ArrowUpRight size={16} aria-hidden="true" />Spending</p><p className={`stat-amount${BigInt(c.netSpending) > 0n ? ' out' : ''}`}>{formatIDR(c.netSpending)}</p>
             <p className="small muted">{c.refunds === '0' ? 'Recorded this month' : `${formatIDR(c.grossExpenses)} spent, ${formatIDR(c.refunds)} refunded`}</p></div>
         </section>
         {(c.moveOut !== '0' || c.corrections !== '0') && <p className="insight-line">Not income or spending:{c.moveOut !== '0' && <> Moved out <strong>{formatIDR(c.moveOut)}</strong></>}
