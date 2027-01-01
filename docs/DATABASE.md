@@ -52,6 +52,11 @@ deploying the Goals page.
 `cancel_invite(invitation uuid)`: the shared workspace's owner or the recipient ends a pending invitation; anyone else is
 refused. No table or row changes; 24 public RPCs. Tests: `tests/db/workspaces.test.mjs`. **Not applied on hosted.**
 
+2027-01-01 accounts: migration **011** (`supabase/migrations/2027010100011_delete_account.sql`, additive) adds
+`delete_account(w,op,account,expected_version)`: hard-deletes a never-used account (R38). Foreign keys refuse one with any
+posting (voided entries included) or goal contribution. The last state stays in the audit before-value; 25 public RPCs.
+Tests: `tests/db/database.test.mjs`. **Not applied on hosted**; until then the button reports that saving isn't available.
+
 2026-11-07 Auth/workspace change: migration **004** supersedes the allowlist,
 global singleton and literal two-member rules described historically below.
 `ledger.allowed()` now requires a verified Auth identity. A protected Auth trigger
@@ -136,6 +141,7 @@ Call through the user's cookie-bound `supabase.rpc(name, args)` client.
 | read_refundable (008) | `w`, `expense`; `{id,workspace_id,amount,economic_date,voided,refunded,remaining}` exact strings; not an expense 22023; non-member/shared 42501 |
 | read_record_history (008) | `w`, `entity`, `item`, `after_id` ≥ 0 (default 0); up to 50 audit events `{id,actor_id,entity,entity_id,before_value,after_value,created_at}` with id > `after_id`, oldest first; another workspace's record returns `[]`; non-member/shared 42501 |
 | clear_budget (007) | `w`, `op`, `budget`, `expected_version`; removes one monthly plan (back to unset); stale/missing 40001; archived category 23514; shared 42501; returns the plan with `amount` null and next version |
+| delete_account (011) | `w`, `op`, `account`, `expected_version`; deletes a never-used account; stale/missing 40001; used 23503; shared/non-member 42501; returns `{id,workspace_id,version,deleted}` |
 
 Master saves replace all editable fields. Updates require `id` and the expected revision. Account: name/kind/opening_date/opening_balance/archived. Category: name/kind/archived. Budget: category_id/month/amount. Goal: name/target_amount/deadline/archived. Omitted archive flags mean active (since 006: omitted keeps the stored flag for accounts and categories); omitted deadline means none. Category kind is immutable. Caller metadata cannot override workspace, creator, system marker, timestamps or revisions.
 

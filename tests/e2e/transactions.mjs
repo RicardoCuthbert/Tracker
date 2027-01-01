@@ -442,6 +442,31 @@ try {
   assert.equal(await page.getByRole('switch', { name: 'Archive this account' }).isDisabled(), true, 'An account holding money cannot be archived');
   await page.getByRole('dialog').getByText(/^Move or correct the remaining balance first\. Balance: Rp[\d.]+\.$/).waitFor();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+  // An account added by mistake can be deleted with its opening balance; a used one is refused and stays.
+  const deleteAccount = async name => {
+    await page.getByRole('button', { name: `Edit ${name}`, exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete account', exact: true }).click();
+    await page.getByRole('heading', { name: 'Delete this account?', exact: true }).waitFor();
+    await staysInside();
+  };
+  const totalBefore = await page.locator('.account-total').innerText();
+  await page.getByRole('button', { name: 'Add account', exact: true }).click();
+  await page.getByLabel('Account name', { exact: true }).fill('Salah Input');
+  await page.getByLabel('Opening balance', { exact: true }).fill('5000000'); await save();
+  await page.getByRole('link', { name: /^Salah Input, Rp\s?5\.000\.000/ }).waitFor();
+  await deleteAccount('Salah Input');
+  assert.equal(await page.getByRole('switch').count(), 0, 'The confirmation has no archive switch');
+  await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running'));
+  await page.screenshot({ path: 'test-results/delete-account-320.png' });
+  await closesWithToast(() => page.getByRole('dialog').getByRole('button', { name: 'Delete account', exact: true }).click(), /Account deleted/);
+  await page.getByRole('link', { name: /^Salah Input/ }).waitFor({ state: 'detached' });
+  assert.equal(await page.locator('.account-total').innerText(), totalBefore);
+  await deleteAccount('Fixture Cash');
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete account', exact: true }).click();
+  await page.getByRole('dialog').getByText(/This account has been used, so it can’t be deleted/).waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('link', { name: /^Fixture Cash, / }).waitFor();
   await page.getByRole('button', { name: 'Fixture Salary. Edit category', exact: true }).click();
   await page.getByRole('switch', { name: 'Archive this category' }).click(); await save(/Category archived/);
   await page.getByRole('button', { name: 'Fixture Salary, archived. Edit category', exact: true }).waitFor();

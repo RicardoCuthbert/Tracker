@@ -4,7 +4,7 @@ import type { Database } from '../../lib/supabase/database.types.ts';
 import { normalizeAmountInput } from './amount-input.ts';
 
 type Functions = Database['public']['Functions'];
-type Write = 'save_transaction' | 'save_financial_record' | 'void_transaction' | 'save_split_income' | 'clear_budget' | 'allocate_goal' | 'archive_goal';
+type Write = 'save_transaction' | 'save_financial_record' | 'void_transaction' | 'save_split_income' | 'clear_budget' | 'allocate_goal' | 'archive_goal' | 'delete_account';
 export type FinancialCommand = { [K in Write]: { name: K; args: Functions[K]['Args'] } }[Write];
 export const maxSplitParts = 5;
 export type InputResult = { ok: true; actor: string; workspace: string; command: FinancialCommand }
@@ -95,6 +95,10 @@ export function validateFinancialForm(form: FormData, today: string): InputResul
     // R33: archiving releases every outstanding reservation in the same atomic action; the dialog states it first.
     if (expected_version < 1) errors.version = 'Reload this goal before archiving it.';
     command = { name: 'archive_goal', args: { w, op, goal: id, expected_version, release_reservations: true } };
+  } else if (operation === 'delete_account') {
+    // R38: only a never-used account; the database refuses one with any entry or reservation.
+    if (expected_version < 1) errors.version = 'Reload this account before deleting it.';
+    command = { name: 'delete_account', args: { w, op, account: id, expected_version } };
   } else if (operation === 'refund') {
     // C3: a new positive record against one expense; save_transaction caps it by what is left to refund and the expense date.
     const amount = parseAmount(normalizeAmountInput(get('amount')));

@@ -18,6 +18,7 @@ export async function writeFinancialCommand(client: SupabaseClient<Database>, co
       : command.name === 'clear_budget' ? await client.rpc(command.name, command.args)
       : command.name === 'allocate_goal' ? await client.rpc(command.name, command.args)
       : command.name === 'archive_goal' ? await client.rpc(command.name, command.args)
+      : command.name === 'delete_account' ? await client.rpc(command.name, command.args)
       : await client.rpc(command.name, command.args);
     if (response.error) {
       const code = response.error.code;
@@ -29,6 +30,7 @@ export async function writeFinancialCommand(client: SupabaseClient<Database>, co
       if (kind === 'refund' && code === '23514') return { status: 'invalid', message: 'This refund couldn’t be saved. It can’t be more than what’s left to refund or dated before the expense, and the account must be active.' };
       if (command.name === 'allocate_goal' && code === '23514') return { status: 'invalid', message: command.args.direction === 'reserve'
         ? 'Not enough unreserved money in this account, or the account or goal is archived.' : 'That’s more than this goal holds in this account.' };
+      if (command.name === 'delete_account' && code === '23503') return { status: 'invalid', message: 'This account has been used, so it can’t be deleted. Correct its balance to Rp0, then archive it. Its history stays.' };
       if (code.startsWith('22') || code.startsWith('23')) return { status: 'invalid', message: 'This couldn’t be saved. Check the date is after the account was opened, the account and category are still active, and any refunds are removed first.' };
       if (financialError(response.error).kind === 'database_unavailable') return { status: 'invalid', message: 'Saving isn’t available right now. Contact the project owner.' };
       return uncertain;
@@ -50,7 +52,7 @@ export async function writeFinancialCommand(client: SupabaseClient<Database>, co
       return confirmed ? { status: 'saved', message: 'Saved. Goal updated.' } : failed();
     }
     const expectedId = command.name === 'void_transaction' ? command.args.item : command.name === 'clear_budget' ? command.args.budget
-      : command.name === 'archive_goal' ? command.args.goal
+      : command.name === 'archive_goal' ? command.args.goal : command.name === 'delete_account' ? command.args.account
       : (command.args.p as Record<string, unknown>).id;
     if (!row || typeof row !== 'object' || Array.isArray(row) || row.workspace_id !== command.args.w || row.id !== expectedId ||
       typeof row.version !== 'string' || !/^[1-9][0-9]*$/.test(row.version)) return failed();

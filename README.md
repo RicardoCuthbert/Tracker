@@ -110,7 +110,7 @@ cp .env.example .env.local
 
 ### 3. Siapkan database dan Auth
 
-Tinjau migration **001–010** di [supabase/migrations](supabase/migrations/) secara berurutan; operator berwenang hanya menerapkan yang belum ada, **sebelum** menjalankan kode yang membutuhkannya.
+Tinjau migration **001–011** di [supabase/migrations](supabase/migrations/) secara berurutan; operator berwenang hanya menerapkan yang belum ada, **sebelum** menjalankan kode yang membutuhkannya.
 
 | Migration | Isi |
 | --- | --- |
@@ -122,6 +122,7 @@ Tinjau migration **001–010** di [supabase/migrations](supabase/migrations/) se
 | 008 | Refund dan riwayat perubahan |
 | 009 | Arsip goal dan uang yang disisihkan per akun |
 | 010 | Batalkan atau tolak undangan |
+| 011 | Hapus akun yang belum pernah dipakai |
 
 Ikuti konfigurasi email confirmation, reset password, callback, dan Google pada [AUTH_WORKSPACES.md](docs/AUTH_WORKSPACES.md). Untuk memeriksa hasil penerapan, jalankan [read_only_catalog.sql](supabase/audit/read_only_catalog.sql) di database tujuan (hanya membaca).
 
@@ -182,7 +183,7 @@ Tracker/
 │   └── workspaces/           # Discovery, sharing, live shell dan privasi
 ├── src/components/           # shadcn/ui dan komponen brand
 ├── src/lib/                  # Money/date helpers dan Supabase clients/contracts
-├── supabase/                 # Migration 001–010, audit read-only, rollback 006
+├── supabase/                 # Migration 001–011, audit read-only, rollback 006
 ├── public/illustrations/     # Aset optimasi dan inventory sumber
 ├── Asset lucu lucu/           # Aset ilustrasi asli, dipertahankan utuh
 ├── artifacts/                # Screenshot README dan bukti visual sintetis

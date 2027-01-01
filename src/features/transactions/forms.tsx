@@ -57,7 +57,7 @@ export function FinancialDialog(props: Props & CategoryCreation & GoalProps & {
     </DialogTrigger>
     {open && <FinancialEditor key={operation} {...props} operation={operation} title={title} setLocked={setLocked} close={close} stepBack={stepBack} leaving={leaving} stay={() => setLeaving(false)} markDirty={() => { dirty.current = true; }} reopen={() => setOpen(true)}
       onRemove={props.transaction && !props.transaction.voided && (operation === 'transaction' || operation === 'view') ? () => step('void') : props.plan?.budget && operation === 'budget' ? () => step('clear_budget')
-        : props.goal && !props.goal.archived && operation === 'goal' ? () => step('archive_goal') : undefined}
+        : props.goal && !props.goal.archived && operation === 'goal' ? () => step('archive_goal') : props.account && operation === 'account' ? () => step('delete_account') : undefined}
       onAlternate={alternate && { ...alternate, open: () => step(alternate.mode) }} />}
   </Dialog>;
 }
@@ -334,6 +334,7 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
       {operation === 'archive_goal' && goal && <p>{goal.name} leaves your active goals. {BigInt(goal.reserved) > 0n
         ? `The ${formatIDR(goal.reserved)} set aside for it is released in the same step, so it becomes free money in ${goal.pools.length === 1 ? 'its account' : 'its accounts'} again.`
         : 'Nothing is set aside for it.'} Its history stays, and you can restore it later.</p>}
+      {operation === 'delete_account' && account && <p>{account.name} and its opening balance of {formatIDR(account.openingBalance)} leave your accounts and your totals, past months included. An account that has transactions or money set aside for a goal can’t be deleted; archive it instead.</p>}
       {operation === 'refund' && t && <><input type="hidden" name="original_expense_id" value={t.id} />
         <p role="status" className="form-hint">{!room ? 'Checking what’s left to refund…' : !room.ok ? room.message : room.data.remaining === '0'
           ? `Nothing left to refund. ${formatIDR(room.data.refunded)} of ${formatIDR(room.data.amount)} is already refunded.`
@@ -354,18 +355,18 @@ function FinancialEditor({ workspace, workspaceName, actor, today, accounts, cat
         {field('reason', 'Reason')}</>}
     </fieldset>
     {/* Rare actions stay one tap away; an archived account opens here because restoring it is the likely reason to come. */}
-    {(account || t) && operation !== 'refund' && operation !== 'reconcile' && <details className="more" open={!!account?.archived || !!state.errors?.archived}>
+    {(account || t) && operation !== 'refund' && operation !== 'reconcile' && operation !== 'delete_account' && <details className="more" open={!!account?.archived || !!state.errors?.archived}>
       <summary>More<ChevronDown size={16} aria-hidden="true" /></summary><div className="grid gap-4">
       {onAlternate && !locked && <Button type="button" variant="outline" className="justify-self-start" onClick={onAlternate.open}><onAlternate.icon size={16} aria-hidden="true" />{onAlternate.label}</Button>}
       {account && <fieldset disabled={locked} className="min-w-0">{archive(archiveRefusal(account.id, [account]))}</fieldset>}
       {t && <RecordHistory workspace={workspace} item={t.id} />}</div></details>}
     {onRemove && !locked && <div className="form-more">
-      <Button type="button" variant="ghost" className="remove-link" onClick={onRemove}>{operation === 'goal' ? <Archive size={16} aria-hidden="true" /> : <Trash2 size={16} aria-hidden="true" />}{operation === 'budget' ? 'Clear budget' : operation === 'goal' ? 'Archive goal' : 'Remove this transaction'}</Button></div>}
+      <Button type="button" variant="ghost" className="remove-link" onClick={onRemove}>{operation === 'goal' ? <Archive size={16} aria-hidden="true" /> : <Trash2 size={16} aria-hidden="true" />}{operation === 'budget' ? 'Clear budget' : operation === 'goal' ? 'Archive goal' : operation === 'account' ? 'Delete account' : 'Remove this transaction'}</Button></div>}
     <div className="live-form-actions"><p role={state.status === 'idle' ? 'status' : 'alert'} aria-live="polite" className="form-status">{leaving && !disabled ? 'Leave without saving? What you typed will be lost.' : state.message}</p>{leaving && !disabled ? <>
       {/* Own keys: reusing the Save button's element would let this click submit the form. */}
       <Button key="stay" type="button" onClick={stay}>Keep editing</Button><Button key="discard" type="button" variant="outline" onClick={close}>Discard</Button></>
       : <>{state.status === 'conflict' ? <a className="text-link" href={window.location.href}>Reload and compare</a>
-      : <Button disabled={pending || (splitting && !splitReady) || (blocked && state.status !== 'uncertain')} type="submit" variant={operation === 'void' || operation === 'clear_budget' || operation === 'archive_goal' ? 'destructive' : 'default'}>{pending ? 'Saving…' : state.status === 'uncertain' ? 'Try saving again' : submitLabel(operation, draft.direction)}</Button>}
+      : <Button disabled={pending || (splitting && !splitReady) || (blocked && state.status !== 'uncertain')} type="submit" variant={operation === 'void' || operation === 'clear_budget' || operation === 'archive_goal' || operation === 'delete_account' ? 'destructive' : 'default'}>{pending ? 'Saving…' : state.status === 'uncertain' ? 'Try saving again' : submitLabel(operation, draft.direction)}</Button>}
       {!disabled && <Button type="button" variant="outline" onClick={stepBack ?? close}>{stepBack ? 'Back' : 'Cancel'}</Button>}</>}</div>
   </form>;
   // A tap outside is too easy to do by accident; Cancel, X, Esc and Back close the form.

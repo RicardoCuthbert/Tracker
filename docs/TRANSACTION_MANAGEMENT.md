@@ -120,6 +120,8 @@ Provider references: [Supabase RPC](https://supabase.com/docs/reference/javascri
 Supersedes "category lifecycle … outside this brief" above. Account rows open **Edit account**:
 rename, change type, partner visibility, archive/restore (Rp0 rule, see
 [DECISIONS](DECISIONS.md#2026-12-13--account-archive-requires-a-zero-balance-remediation-slice-2)).
+Since 2027-01-01 **Delete account** removes an account added by mistake, with its opening balance (migration 011);
+an account with any entry, removed ones included, or goal reservation is refused and can only be archived.
 The opening date and balance stay as recorded in the edit dialog. Category chips on Accounts open
 **Edit category**: rename and archive/restore; kind stays fixed; Uncategorized has no controls.
 Every account/category edit sends its expected version and an explicit `archived` flag (N1);

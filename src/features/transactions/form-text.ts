@@ -3,7 +3,7 @@ import type { Account, Budget, Category, Goal, Transaction } from '@/lib/supabas
 import { dayLabel, formatIDR, monthLabel, parseAmount } from '@/lib/prototype';
 import { normalizeAmountInput } from './amount-input';
 
-export type Operation = 'account' | 'category' | 'transaction' | 'void' | 'budget' | 'clear_budget' | 'refund' | 'reconcile' | 'goal' | 'allocate' | 'archive_goal' | 'view';
+export type Operation = 'account' | 'category' | 'transaction' | 'void' | 'budget' | 'clear_budget' | 'refund' | 'reconcile' | 'goal' | 'allocate' | 'archive_goal' | 'delete_account' | 'view';
 /** M08: a goal record plus, for allocate, which way the money goes. */
 export type GoalProps = { goal?: Goal; direction?: 'reserve' | 'release' };
 /** C1: one category's plan for one month (YYYY-MM-01); `budget` is absent while unset. */
@@ -15,6 +15,7 @@ export function titleFor(operation: Operation, categoryKind?: string, transactio
   if (operation === 'goal') return goal?.goal ? 'Edit goal' : 'Add goal';
   if (operation === 'allocate') return goal?.direction === 'release' ? `Release from ${goal.goal?.name}` : `Set aside for ${goal?.goal?.name}`;
   if (operation === 'archive_goal') return 'Archive this goal?';
+  if (operation === 'delete_account') return 'Delete this account?';
   if (operation === 'budget') return `${plan?.budget ? 'Edit budget' : 'Budget'} for ${plan?.category.name}`;
   if (operation === 'clear_budget') return 'Clear this budget?';
   if (operation === 'refund') return 'Record a refund';
@@ -41,6 +42,7 @@ export function announce(operation: Operation, data: FormData, editing: boolean,
   if (operation === 'goal') { toast.success(!before ? 'Goal added' : archived !== before.archived ? 'Goal restored' : 'Goal updated'); return; }
   if (operation === 'allocate') { toast.success(data.get('direction') === 'release' ? 'Released' : 'Set aside', { description: `${formatIDR(amount ?? '0')}. Not spending; no money moved.` }); return; }
   if (operation === 'archive_goal') { toast.success('Goal archived', { description: 'What was set aside is free again.' }); return; }
+  if (operation === 'delete_account') { toast.success('Account deleted'); return; }
   if (operation === 'refund') { toast.success('Refund saved', { description: `${formatIDR(amount ?? '0')} lowers your spending. It isn’t income.` }); return; }
   if (operation === 'reconcile') {
     const difference = BigInt(normalizeAmountInput(String(data.get('actual_balance')))) - BigInt(String(data.get('expected_balance')));
@@ -59,7 +61,7 @@ export function announce(operation: Operation, data: FormData, editing: boolean,
 }
 
 export function submitLabel(operation: Operation, direction?: string) {
-  return operation === 'void' ? 'Remove transaction' : operation === 'clear_budget' ? 'Clear budget' : operation === 'archive_goal' ? 'Archive goal' : operation === 'allocate' ? (direction === 'release' ? 'Release' : 'Set aside') : operation === 'refund' ? 'Save refund' : operation === 'reconcile' ? 'Record correction' : 'Save';
+  return operation === 'void' ? 'Remove transaction' : operation === 'clear_budget' ? 'Clear budget' : operation === 'archive_goal' ? 'Archive goal' : operation === 'delete_account' ? 'Delete account' : operation === 'allocate' ? (direction === 'release' ? 'Release' : 'Set aside') : operation === 'refund' ? 'Save refund' : operation === 'reconcile' ? 'Record correction' : 'Save';
 }
 
 /** The sentence under the title. */
@@ -74,5 +76,6 @@ export function describe(operation: Operation, { where, transaction, account, ca
         : operation === 'reconcile' ? 'Make this account match your bank. The difference is a correction, not income or spending.'
         : operation === 'goal' ? 'A target to set money aside for.'
         : operation === 'allocate' ? (direction === 'release' ? 'Make money set aside for this goal free again.' : 'The money stays in the account and still counts in its balance. It isn’t spending.')
+        : operation === 'delete_account' ? 'For an account added by mistake. This can’t be undone.'
         : operation === 'archive_goal' ? 'Archiving releases what is set aside for it in one step.' : `Recorded in ${where}.`;
 }

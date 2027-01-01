@@ -11,6 +11,7 @@ export type Database = {
       cancel_invite: { Args: { invitation: string }; Returns: string };
       clear_budget: { Args: { w: string; op: string; budget: string; expected_version: number }; Returns: Json };
       create_shared_workspace: { Args: Record<string, never>; Returns: string };
+      delete_account: { Args: { w: string; op: string; account: string; expected_version: number }; Returns: Json };
       ensure_personal_workspace: { Args: Record<string, never>; Returns: string };
       invite_member: { Args: { w: string; recipient: string }; Returns: string };
       list_workspace_invitations: { Args: Record<string, never>; Returns: Json };

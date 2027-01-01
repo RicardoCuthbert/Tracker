@@ -67,3 +67,11 @@ test('a goal reservation is saved only when the exact event comes back; refusals
   assert.equal((await writeFinancialCommand(transport({ id: goal, workspace_id: id, version: '3', released: [] }).client, archive)).status, 'saved');
   assert.equal((await writeFinancialCommand(transport({ id, workspace_id: id, version: '3' }).client, archive)).status, 'uncertain');
 });
+
+test('an account is deleted only when the same account comes back; a used one points to archiving', async () => {
+  const remove: FinancialCommand = { name: 'delete_account', args: { w: id, op: id, account: id, expected_version: 1 } };
+  assert.equal((await writeFinancialCommand(transport({ id, workspace_id: id, version: '2', deleted: true }).client, remove)).status, 'saved');
+  assert.equal((await writeFinancialCommand(transport({ id: '22222222-2222-4222-8222-222222222222', workspace_id: id, version: '2' }).client, remove)).status, 'uncertain');
+  const used = await writeFinancialCommand(transport({ code: '23503', message: 'fk' }, 409).client, remove);
+  assert.equal(used.status, 'invalid'); assert.match(used.message, /can’t be deleted.*archive it/);
+});

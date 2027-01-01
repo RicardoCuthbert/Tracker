@@ -461,6 +461,43 @@ test('database schema and real authenticated-role security', async (t) => {
     await denied(() => editCategory(uncategorized, { name: 'Misc' }), '23514');
   });
 
+  await t.test('a never-used account can be deleted; used, stale, foreign and shared ones are refused (R38, 011)', async () => {
+    const [owner, other] = [randomUUID(), randomUUID()];
+    await admin(); await q('insert into auth.users values ($1,now()),($2,now())', [owner, other]);
+    await as(owner);
+    const w = await rpc('ensure_personal_workspace');
+    const remove = (item, version = 1, op = randomUUID(), space = w) => rpc('delete_account', [space, op, item, version]);
+    const ids = async () => (await rpc('read_workspace', [w])).accounts.map(a => a.id).sort();
+    const keep = await record(w, 'account', account('Keep', '100000'));
+    const mistake = await record(w, 'account', account('Mistake', '5000000'));
+    await as(other); await denied(() => remove(mistake.id));
+    const foreign = await rpc('ensure_personal_workspace');
+    await denied(() => remove(mistake.id, 1, randomUUID(), foreign), '40001');
+    await as(null, 'anon'); await denied(() => remove(mistake.id));
+    await as(owner);
+    await denied(() => remove(mistake.id, 2), '40001');
+    await denied(() => remove(mistake.id, null), '40001');
+    const op = randomUUID(), deleted = await remove(mistake.id, 1, op);
+    assert.deepEqual({ ...deleted }, { id: mistake.id, workspace_id: w, version: '2', deleted: true });
+    assert.deepEqual(await remove(mistake.id, 1, op), deleted, 'a retry returns the same result');
+    assert.deepEqual(await ids(), [keep.id]);
+    assert.equal((await rpc('monthly_report', [w, '2026-01-01'])).closing_cash, '100000', 'its opening balance leaves the totals');
+    assert.equal((await rpc('read_audit', [w])).filter(a => a.entity_id === mistake.id).at(-1).before_value.opening_balance, '5000000');
+
+    // Used: an active or removed entry, or a goal reservation, even after it was released.
+    const spent = await record(w, 'account', account('Spent', '1000')), saved = await record(w, 'account', account('Saved', '1000'));
+    const entry = await transaction(w, { amount: '500', economic_date: date, account_id: spent.id });
+    await denied(() => remove(spent.id), '23503');
+    await rpc('void_transaction', [w, randomUUID(), entry.id, 1, 'Mistake']);
+    await denied(() => remove(spent.id), '23503');
+    const goal = await record(w, 'goal', { name: 'Trip', target_amount: '1000' });
+    for (const direction of ['reserve', 'release']) await rpc('allocate_goal', [w, randomUUID(), goal.id, saved.id, direction, '100']);
+    await denied(() => remove(saved.id), '23503');
+    assert.deepEqual(await ids(), [keep.id, spent.id, saved.id].sort());
+    const shared = await rpc('create_shared_workspace');
+    await denied(() => remove(keep.id, 1, randomUUID(), shared));
+  });
+
   await t.test('concurrent retries, refunds, reservations, revisions and expense locking', { skip: !db.connect && 'Run TEST_DATABASE_URL against dedicated local PostgreSQL for multiple connections' }, async () => {
     await as(alice);
     const [s1, s2] = await Promise.all([session(alice), session(alice)]);

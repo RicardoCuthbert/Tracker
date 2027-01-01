@@ -145,6 +145,13 @@ test('budget plans: Rp0 is a real plan, unset is cleared by its revision, never 
   assert.equal(validateFinancialForm(form({ operation: 'clear_budget', version: '0' }), '2026-12-13').ok, false);
 });
 
+test('deleting an account needs its stored revision', () => {
+  const remove = validateFinancialForm(form({ operation: 'delete_account', version: '2' }), '2027-01-01');
+  assert.ok(remove.ok);
+  assert.deepEqual(remove.command, { name: 'delete_account', args: { w, op: a, account: b, expected_version: 2 } });
+  assert.equal(validateFinancialForm(form({ operation: 'delete_account' }), '2027-01-01').ok, false);
+});
+
 test('refunds: positive whole rupiah against one expense, as a new record (C3)', () => {
   const refund = validateFinancialForm(form({ operation: 'refund', original_expense_id: b, id: a, version: '4', amount: 'Rp40.000', description: 'Store credit' }), '2026-11-07');
   assert.ok(refund.ok);
